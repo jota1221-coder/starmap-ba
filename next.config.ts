@@ -14,14 +14,14 @@ import type { NextConfig } from "next";
 // a la consola del navegador. Es el paso previo a enforce (B3 de la auditoría):
 // navegar el sitio, mirar la consola, y cuando no queden violaciones, mover
 // esta política a `Content-Security-Policy`. Orígenes:
-//   - tiles del mapa: EOX (satélite), ArcGIS (rótulos), Carto (base oscura)
+//   - tiles del mapa: EOX (satélite), ArcGIS (rótulos y base oscura)
 //   - Vercel Analytics: script y beacon (self + va.vercel-scripts.com)
 //   - 'unsafe-inline' en script/style: Next inyecta scripts de hidratación y
 //     el JSON-LD inline; Leaflet usa estilos inline. Endurecer con nonce queda
 //     para cuando se promueva a enforce.
 const cspReportOnly = [
   "default-src 'self'",
-  "img-src 'self' data: blob: https://tiles.maps.eox.at https://server.arcgisonline.com https://*.basemaps.cartocdn.com",
+  "img-src 'self' data: blob: https://tiles.maps.eox.at https://server.arcgisonline.com",
   "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",

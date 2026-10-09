@@ -231,10 +231,16 @@ export default function LeafletMap({
         )}
 
         {base === "oscuro" && (
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          />
+          <>
+            {/* Base oscura de Esri (World Dark Gray), sin API key. Reemplaza a
+                CARTO dark_all, que sin key estampa "API KEY REQUIRED". */}
+            <TileLayer
+              attribution='Tiles &copy; <a href="https://www.esri.com">Esri</a> &mdash; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+            />
+            {/* Nombres de ciudades y límites, en gris claro */}
+            <TileLayer url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}" />
+          </>
         )}
 
         {/* ── Overlay de contaminación lumínica (VIIRS 2024) ── */}
