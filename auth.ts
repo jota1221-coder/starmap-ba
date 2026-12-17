@@ -72,7 +72,11 @@ const magicLink: EmailConfig = {
   },
 };
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+// Config perezosa (se arma en cada request, no al importar el módulo): en
+// Cloudflare los secretos llegan recién en runtime, y `next build` importa
+// este archivo para recolectar las rutas. Así el fail-fast de AUTH_SECRET
+// sigue avisando claro, pero cuando se usa, no al compilar.
+export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
   adapter: PrismaAdapter(prisma),
   secret: env.AUTH_SECRET,
   session: { strategy: "database" },
@@ -85,4 +89,4 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return session;
     },
   },
-});
+}));

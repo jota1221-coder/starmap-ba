@@ -14,6 +14,10 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Entorno Python + datos del análisis (no es código del front).
     "notebooks/**",
+    // Salida generada por OpenNext / wrangler.
+    ".open-next/**",
+    ".wrangler/**",
+    "cloudflare-env.d.ts",
   ]),
 ]);
 
