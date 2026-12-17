@@ -11,9 +11,14 @@
   "services": [
     { "binding": "WORKER_SELF_REFERENCE", "service": "starmap-ba" }
   ],
-  "r2_buckets": [
-    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "starmap-ba-opennext-cache" }
+  "kv_namespaces": [
+    { "binding": "NEXT_INC_CACHE_KV", "id": "073f9b29024e4072bf0be31d408a6280" }
   ],
+  "vars": {
+    "NEXT_PUBLIC_SITE_URL": "https://starmapba.com.ar",
+    "EMAIL_FROM": "StarMap BA <hola@starmapba.com.ar>",
+    "AUTH_TRUST_HOST": "true"
+  },
   "images": { "binding": "IMAGES" },
   "observability": { "enabled": true }
 }
