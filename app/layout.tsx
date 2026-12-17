@@ -6,7 +6,6 @@ const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   weight: ["500", "600", "700"],
 });
-import { Analytics } from "@vercel/analytics/next";
 import { SITE_URL, jsonLdScript } from "@/lib/site";
 import MotionProvider from "@/components/MotionProvider";
 import "./globals.css";
@@ -68,7 +67,6 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: jsonLdScript(WEBSITE_JSON_LD) }}
         />
         <MotionProvider>{children}</MotionProvider>
-        <Analytics />
       </body>
     </html>
   );

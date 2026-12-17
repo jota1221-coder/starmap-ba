@@ -15,17 +15,17 @@ import type { NextConfig } from "next";
 // navegar el sitio, mirar la consola, y cuando no queden violaciones, mover
 // esta política a `Content-Security-Policy`. Orígenes:
 //   - tiles del mapa: EOX (satélite), ArcGIS (rótulos y base oscura)
-//   - Vercel Analytics: script y beacon (self + va.vercel-scripts.com)
+//   - Cloudflare Web Analytics: beacon (static.cloudflareinsights.com)
 //   - 'unsafe-inline' en script/style: Next inyecta scripts de hidratación y
 //     el JSON-LD inline; Leaflet usa estilos inline. Endurecer con nonce queda
 //     para cuando se promueva a enforce.
 const cspReportOnly = [
   "default-src 'self'",
   "img-src 'self' data: blob: https://tiles.maps.eox.at https://server.arcgisonline.com",
-  "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com",
+  "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
-  "connect-src 'self' https://va.vercel-scripts.com",
+  "connect-src 'self' https://cloudflareinsights.com",
   "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -72,3 +72,7 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
+// Bindings de Cloudflare (R2, Images) disponibles también en `next dev`.
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+initOpenNextCloudflareForDev();

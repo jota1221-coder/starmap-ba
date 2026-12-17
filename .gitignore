@@ -57,3 +57,11 @@ tasks/
 docs/LAUNCH.md
 docs/notebook-03-plan.md
 docs/CASE_STUDY.md
+
+# Cloudflare (OpenNext)
+.open-next/
+.wrangler/
+.dev.vars
+
+.vercel
+.env*
