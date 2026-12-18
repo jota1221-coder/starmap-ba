@@ -59,6 +59,18 @@ const staticAssetHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Un solo dominio canónico: www redirige a la raíz (evita contenido duplicado
+  // en buscadores y que la sesión quede partida entre dos hosts).
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.starmapba.com.ar" }],
+        destination: "https://starmapba.com.ar/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
