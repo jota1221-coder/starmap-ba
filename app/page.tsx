@@ -1,6 +1,7 @@
 import Link from "next/link";
 import SocialLinks from "@/components/SocialLinks";
 import Wordmark from "@/components/Wordmark";
+import AuthStatus from "@/components/AuthStatus";
 import CTAButton from "@/components/CTAButton";
 import FadeIn from "@/components/FadeIn";
 import HeroBackdrop from "@/components/HeroBackdrop";
@@ -42,6 +43,7 @@ export default function Home() {
               Data Science
             </Link>
             <SocialLinks />
+            <AuthStatus />
           </div>
         </header>
 
