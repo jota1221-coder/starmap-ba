@@ -5,6 +5,7 @@ import SkyPointer from "./SkyPointer";
 import AltitudeCurve from "./AltitudeCurve";
 import type { ObjectPlan } from "@/lib/observation-plan";
 import { BODY_COLOR } from "@/lib/theme";
+import { compassHeading } from "@/lib/compass";
 
 interface NightPlanProps {
   objects: ObjectPlan[];
@@ -27,11 +28,9 @@ export default function NightPlan({
   const [compassState, setCompassState] = useState<CompassState>("idle");
 
   function handleOrientation(e: DeviceOrientationEvent) {
-    const alpha =
-      (e as DeviceOrientationEvent & { webkitCompassHeading?: number })
-        .webkitCompassHeading ?? e.alpha;
-    if (alpha !== null && alpha !== undefined) {
-      setHeading(alpha);
+    const next = compassHeading(e, window.screen.orientation?.angle ?? 0);
+    if (next !== null) {
+      setHeading(next);
       setCompassState("active");
     }
   }

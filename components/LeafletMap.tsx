@@ -6,7 +6,9 @@ import type { Map as LMap, PathOptions } from "leaflet";
 import { MapContainer, TileLayer, CircleMarker, Tooltip, GeoJSON, ImageOverlay } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import type { MapPoint } from "@/lib/points";
-import { bortleColor, bortleLabel, BORTLE_LEGEND } from "@/lib/bortle";
+import { bortleColor, bortleLabel, scoreColor, BORTLE_LEGEND } from "@/lib/bortle";
+import { SCORE_BANDS, ratingFor } from "@/lib/score";
+import type { NocheElegida } from "@/lib/noches";
 import { BA_PROVINCE_RING } from "@/lib/ba-province";
 import { haversineKm } from "@/lib/distance";
 import { TIPO_LABEL, ACCESO_LABEL } from "@/lib/labels";
@@ -90,9 +92,12 @@ export interface PendingSelection {
 
 export default function LeafletMap({
   points,
+  noche,
   pendingSelection,
 }: {
   points: MapPoint[];
+  /** Noche elegida: los puntos se pintan por su puntaje. Null = por Bortle. */
+  noche: NocheElegida | null;
   pendingSelection?: PendingSelection | null;
 }) {
   const mapRef = useRef<LMap | null>(null);
@@ -104,6 +109,8 @@ export default function LeafletMap({
   const [locStatus, setLocStatus] = useState<"idle" | "loading" | "error">("idle");
   const [locMsg, setLocMsg] = useState<string | null>(null);
   const [legendOpen, setLegendOpen] = useState(false);
+
+  const celdaSel = selected ? noche?.celdas[selected.slug] : null;
 
   function flyToPoint(p: MapPoint) {
     mapRef.current?.flyTo([p.lat, p.lng], POINT_ZOOM, { duration: 1.2 });
@@ -257,6 +264,7 @@ export default function LeafletMap({
         {/* ── Puntos de observación ── */}
         {points.map((p) => {
           const isSelected = selected?.id === p.id;
+          const score = noche?.celdas[p.slug]?.score;
           return (
             <CircleMarker
               key={p.id}
@@ -267,13 +275,14 @@ export default function LeafletMap({
                   ? "#ffffff"
                   : (CATEGORIA_COLOR[p.categoria] ?? "#0f172a"),
                 weight: isSelected ? 2.5 : 2,
-                fillColor: bortleColor(p.bortle),
+                fillColor: score === undefined ? bortleColor(p.bortle) : scoreColor(score),
                 fillOpacity: 0.95,
               }}
               eventHandlers={{ click: () => selectPoint(p) }}
             >
               <Tooltip direction="top" offset={[0, -6]}>
                 {p.nombre}
+                {score !== undefined && ` · ${score}/100`}
               </Tooltip>
             </CircleMarker>
           );
@@ -369,13 +378,21 @@ export default function LeafletMap({
         <div
           className={`${legendOpen ? "block" : "hidden"} mt-2 rounded-xl border border-white/10 bg-surface/60 p-3.5 backdrop-blur-md sm:mt-0 sm:block`}
         >
-          <p className="mb-2.5 font-semibold tracking-tight text-fg">Calidad de cielo</p>
+          <p className="mb-2.5 font-semibold tracking-tight text-fg">
+            {noche ? "Puntaje de la noche" : "Calidad de cielo"}
+          </p>
           <ul className="space-y-1.5">
-            {BORTLE_LEGEND.map((item) => (
-              <li key={item.bortle} className="flex items-center gap-2.5">
+            {(noche
+              ? SCORE_BANDS.map((b) => ({
+                  color: b.color as string,
+                  label: b.min === 0 ? `${b.rating} (menos de 20)` : `${b.rating} (${b.min} o más)`,
+                }))
+              : BORTLE_LEGEND.map((b) => ({ color: bortleColor(b.bortle), label: b.label }))
+            ).map((item) => (
+              <li key={item.label} className="flex items-center gap-2.5">
                 <span
                   className="inline-block h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: bortleColor(item.bortle) }}
+                  style={{ backgroundColor: item.color }}
                 />
                 {item.label}
               </li>
@@ -453,6 +470,23 @@ export default function LeafletMap({
             )}
           </div>
 
+          {noche && celdaSel && (
+            <p className="mt-5 flex items-baseline gap-2.5 border-y border-white/5 py-3 text-sm text-fg-muted">
+              <span
+                className="tnum text-2xl font-semibold leading-none"
+                style={{ color: scoreColor(celdaSel.score) }}
+              >
+                {celdaSel.score}
+              </span>
+              <span>
+                {ratingFor(celdaSel.score)} {noche.esHoy ? "esta noche" : "esa noche"}
+                {celdaSel.score >= 20 && (
+                  <span className="tnum"> · mejor de {celdaSel.desde} a {celdaSel.hasta}</span>
+                )}
+              </span>
+            </p>
+          )}
+
           <p className="mt-5 text-sm leading-relaxed text-fg-muted">
             {selected.descripcion}
           </p>
@@ -475,7 +509,7 @@ export default function LeafletMap({
 
           <div className="mt-5 flex flex-col gap-2">
             <Link
-              href={`/punto/${selected.slug}`}
+              href={`/punto/${selected.slug}${noche && !noche.esHoy ? `?date=${noche.fecha}` : ""}`}
               className="block rounded-2xl bg-accent px-4 py-3 text-center text-sm font-semibold text-ink transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-accent-soft"
             >
               Ver guía de observación →

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   todayInBA,
+  tonightInBA,
   addDays,
   maxForecastDate,
   isValidDateStr,
@@ -24,6 +25,20 @@ describe("todayInBA", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-15T23:30:00Z")); // 2026-01-15 20:30 ART
     expect(todayInBA()).toBe("2026-01-15");
+  });
+});
+
+describe("tonightInBA", () => {
+  it("a la 1 AM la noche en curso es la que empezó ayer", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-15T04:00:00Z")); // 01:00 ART
+    expect(tonightInBA()).toBe("2026-01-14");
+  });
+
+  it("de mañana ya apunta a la noche de hoy", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-15T12:00:00Z")); // 09:00 ART
+    expect(tonightInBA()).toBe("2026-01-15");
   });
 });
 

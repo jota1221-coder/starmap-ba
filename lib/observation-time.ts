@@ -20,6 +20,15 @@ export function todayInBA(): string {
   }).format(new Date());
 }
 
+/**
+ * Fecha de la noche en curso. Hasta las 6 AM sigue siendo la que empezó ayer:
+ * quien abre la app a la 1 AM en el campo pregunta por ESTA noche.
+ */
+export function tonightInBA(): string {
+  const hour = Number(formatBATime(new Date()).slice(0, 2));
+  return hour < 6 ? addDays(todayInBA(), -1) : todayInBA();
+}
+
 /** Suma `days` a un string YYYY-MM-DD y devuelve YYYY-MM-DD. */
 export function addDays(dateStr: string, days: number): string {
   const d = new Date(`${dateStr}T12:00:00Z`);
@@ -27,9 +36,9 @@ export function addDays(dateStr: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Última fecha con pronóstico de clima disponible (Open-Meteo: 7 días). */
+/** Última noche con pronóstico de clima disponible (7 noches). */
 export function maxForecastDate(): string {
-  return addDays(todayInBA(), 6);
+  return addDays(tonightInBA(), 6);
 }
 
 /** Valida que `dateStr` tenga forma YYYY-MM-DD y sea una fecha real. */
@@ -41,10 +50,10 @@ export function isValidDateStr(dateStr: string): boolean {
 
 /**
  * Instante (Date) correspondiente a las 22:00 ART de la fecha dada.
- * Si no se pasa fecha (o es inválida), usa hoy en Buenos Aires.
+ * Si no se pasa fecha (o es inválida), usa la noche en curso.
  */
 export function nightOf(dateStr?: string): { date: Date; dateStr: string } {
-  const day = dateStr && isValidDateStr(dateStr) ? dateStr : todayInBA();
+  const day = dateStr && isValidDateStr(dateStr) ? dateStr : tonightInBA();
   return {
     date: new Date(`${day}T${OBSERVATION_HOUR}${BA_OFFSET}`),
     dateStr: day,

@@ -69,6 +69,25 @@ describe("fetchForecast / getWeatherAt", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("si la caché de Next entrega un pronóstico viejo, lo pide de nuevo a la red", async () => {
+    const vieja = new Date(Date.now() - 5 * 60 * 60 * 1000).toUTCString();
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ date: vieja }),
+        json: async () => mockOpenMeteoJson(),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ date: new Date().toUTCString() }),
+        json: async () => ({ ...mockOpenMeteoJson(), utc_offset_seconds: 0 }),
+      } as Response);
+
+    const forecast = await fetchForecast(-34.6, -58.4);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(forecast.utcOffsetSeconds).toBe(0);
+  });
+
   it("getWeatherAt devuelve el snapshot horario más cercano a la fecha pedida", async () => {
     vi.mocked(fetch).mockResolvedValue({
       ok: true,

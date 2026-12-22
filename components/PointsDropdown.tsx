@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { MapPoint } from "@/lib/points";
-import { bortleColor } from "@/lib/bortle";
+import { bortleColor, scoreColor } from "@/lib/bortle";
+import type { NocheElegida } from "@/lib/noches";
 
 type SortBy = "bortle" | "cercania";
 
@@ -21,9 +22,12 @@ type SortBy = "bortle" | "cercania";
  */
 export default function PointsDropdown({
   points,
+  noche = null,
   onSelectPoint,
 }: {
   points: MapPoint[];
+  /** Si hay una noche elegida, la lista muestra y ordena por su puntaje. */
+  noche?: NocheElegida | null;
   onSelectPoint?: (point: MapPoint) => void;
 }) {
   const [hovering, setHovering] = useState(false);
@@ -37,10 +41,12 @@ export default function PointsDropdown({
     copy.sort((a, b) =>
       sortBy === "cercania"
         ? a.distanciaCabaKm - b.distanciaCabaKm
-        : a.bortle - b.bortle || a.distanciaCabaKm - b.distanciaCabaKm,
+        : (noche?.celdas[b.slug]?.score ?? -1) -
+            (noche?.celdas[a.slug]?.score ?? -1) ||
+          a.bortle - b.bortle || a.distanciaCabaKm - b.distanciaCabaKm,
     );
     return copy;
-  }, [points, sortBy]);
+  }, [points, sortBy, noche]);
 
   function close() {
     setHovering(false);
@@ -106,7 +112,7 @@ export default function PointsDropdown({
                 : "text-fg-muted hover:text-fg"
             }`}
           >
-            Cielo
+            {noche ? "Puntaje" : "Cielo"}
           </button>
           <button
             onClick={() => setSortBy("cercania")}
@@ -126,7 +132,9 @@ export default function PointsDropdown({
           className="max-h-80 overflow-y-auto p-2"
         >
           <ul className="space-y-1">
-            {sorted.map((p) => (
+            {sorted.map((p) => {
+              const score = noche?.celdas[p.slug]?.score;
+              return (
               <li key={p.id}>
                 <Link
                   href={`/punto/${p.slug}`}
@@ -143,9 +151,9 @@ export default function PointsDropdown({
                 >
                   <span
                     className="tnum shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium text-ink"
-                    style={{ backgroundColor: bortleColor(p.bortle) }}
+                    style={{ backgroundColor: score === undefined ? bortleColor(p.bortle) : scoreColor(score) }}
                   >
-                    B{p.bortle}
+                    {score ?? `B${p.bortle}`}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{p.nombre}</span>
                   <span className="tnum shrink-0 text-[11px] text-fg-faint">
@@ -153,7 +161,8 @@ export default function PointsDropdown({
                   </span>
                 </Link>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </nav>
       </div>

@@ -6,7 +6,13 @@
 
 const OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast";
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
-const FORECAST_DAYS = 7;
+const MAX_AGE_MS = 60 * 60 * 1000; // más viejo que esto, no se muestra
+// 7 noches: la última termina en la madrugada del día 8.
+const FORECAST_DAYS = 8;
+// Ayer incluido: a la 1 AM "esta noche" todavía es la que empezó ayer.
+const PAST_DAYS = 1;
+const HOURLY =
+  "cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,relative_humidity_2m,temperature_2m";
 
 export interface WeatherSnapshot {
   time: string; // ISO local del punto
@@ -19,7 +25,7 @@ export interface WeatherSnapshot {
   temperature: number; // °C
 }
 
-interface ParsedForecast {
+export interface ParsedForecast {
   utcOffsetSeconds: number;
   snapshots: WeatherSnapshot[]; // por hora
   /** Instante UTC (ms) de cada snapshot, alineado con `snapshots`. */
@@ -79,6 +85,51 @@ function parseResponse(json: OpenMeteoResponse): ParsedForecast {
   return { utcOffsetSeconds: offset, snapshots, utcMillis };
 }
 
+/**
+ * Fetch con la Data Cache de Next, pero sin servir pronósticos viejos.
+ * `revalidate` es stale-while-revalidate: después de horas sin visitas, el
+ * primero que entra recibiría el pronóstico de entonces. Si la respuesta
+ * cacheada (header Date) pasó MAX_AGE_MS, se pide de nuevo a la red.
+ */
+async function fetchFresh(url: string): Promise<Response> {
+  const res = await fetch(url, {
+    // Timeout corto: en el request path de /punto no queremos colgar la página
+    // esperando a Open-Meteo. Si tarda más de 4s devolvemos cielo sin score.
+    signal: AbortSignal.timeout(4_000),
+    next: { revalidate: CACHE_TTL_MS / 1000, tags: ["weather"] },
+  });
+  const servedAt = Date.parse(res.headers?.get("date") ?? "");
+  if (!res.ok || !(Date.now() - servedAt > MAX_AGE_MS)) return res;
+  return fetch(url, { signal: AbortSignal.timeout(4_000), cache: "no-store" });
+}
+
+function forecastUrl(lats: string, lons: string): string {
+  return (
+    `${OPEN_METEO_URL}?latitude=${lats}&longitude=${lons}&hourly=${HOURLY}` +
+    `&timezone=auto&forecast_days=${FORECAST_DAYS}&past_days=${PAST_DAYS}`
+  );
+}
+
+/** Pronóstico de varios puntos en una sola llamada, en el mismo orden. */
+export async function fetchForecasts(
+  coords: { lat: number; lng: number }[],
+): Promise<ParsedForecast[]> {
+  const res = await fetchFresh(
+    forecastUrl(
+      coords.map((c) => c.lat).join(","),
+      coords.map((c) => c.lng).join(","),
+    ),
+  );
+  if (!res.ok) throw new Error(`Open-Meteo respondió ${res.status}`);
+  const json = (await res.json()) as OpenMeteoResponse | OpenMeteoResponse[];
+  // Con una sola coordenada Open-Meteo devuelve el objeto suelto, no un array.
+  const list = Array.isArray(json) ? json : [json];
+  if (list.length !== coords.length) {
+    throw new Error("Open-Meteo devolvió una cantidad inesperada de puntos");
+  }
+  return list.map(parseResponse);
+}
+
 /** Trae (o reusa de cache) el pronóstico horario de un punto. */
 export async function fetchForecast(
   lat: number,
@@ -90,26 +141,7 @@ export async function fetchForecast(
     return cached.data;
   }
 
-  const url =
-    `${OPEN_METEO_URL}?latitude=${lat}&longitude=${lon}` +
-    `&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility,relative_humidity_2m,temperature_2m` +
-    `&timezone=auto&forecast_days=${FORECAST_DAYS}`;
-
-  // Caché L2: Next Data Cache. A diferencia del Map in-memory (L1, por
-  // instancia y efímero en serverless), esta caché PERSISTE entre
-  // invocaciones serverless. Es el cache real de cara a escalar.
-  // En runtime no-Next (scripts/tests) la opción `next` se ignora sin romper.
-  const res = await fetch(url, {
-    // Timeout corto: en el request path de /punto no queremos colgar la página
-    // esperando a Open-Meteo. Si tarda más de 4s devolvemos cielo sin score.
-    signal: AbortSignal.timeout(4_000),
-    next: { revalidate: CACHE_TTL_MS / 1000, tags: ["weather"] },
-  });
-  if (!res.ok) {
-    throw new Error(`Open-Meteo respondió ${res.status}`);
-  }
-  const json = (await res.json()) as OpenMeteoResponse;
-  const data = parseResponse(json);
+  const [data] = await fetchForecasts([{ lat, lng: lon }]);
   cache.set(key, { data, fetchedAt: Date.now() });
   return data;
 }

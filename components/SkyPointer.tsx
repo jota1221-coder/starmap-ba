@@ -45,11 +45,17 @@ export default function SkyPointer({
 
       {/* Indicador de dirección — arco circular con flecha */}
       <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-white/10 bg-surface">
-        {/* Rosa de vientos: N/S/E/O */}
+        {/* Rosa de vientos: con la brújula activa gira junto con el celular,
+            para que la N quede siempre hacia el norte real. */}
+        <div
+          className="absolute inset-0 flex items-center justify-center"
+          style={{ transform: `rotate(${-(deviceHeading ?? 0)}deg)` }}
+        >
         <span className="absolute top-1 text-[9px] font-medium text-fg-faint">N</span>
         <span className="absolute bottom-1 text-[9px] font-medium text-fg-faint">S</span>
         <span className="absolute right-1.5 text-[9px] font-medium text-fg-faint">E</span>
         <span className="absolute left-1.5 text-[9px] font-medium text-fg-faint">O</span>
+        </div>
 
         {/* Flecha apuntando al objeto */}
         <div

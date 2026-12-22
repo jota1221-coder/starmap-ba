@@ -370,8 +370,9 @@ export default function DataSciencePage() {
                 </li>
                 <li className="flex gap-2.5">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-                  La <strong className="text-fg">Luna</strong> resta según fase y
-                  altura: llena y alta arruina la noche; nueva no molesta.
+                  La <strong className="text-fg">Luna</strong> resta según fase,
+                  altura y lugar: un modelo de brillo del cielo (Krisciunas y
+                  Schaefer, 1991) estima cuánto aclara cada cielo.
                 </li>
                 <li className="flex gap-2.5">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />

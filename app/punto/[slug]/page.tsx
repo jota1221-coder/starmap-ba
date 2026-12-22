@@ -12,7 +12,8 @@ import Avatar from "@/components/Avatar";
 import Stars from "@/components/Stars";
 import Badge from "@/components/Badge";
 import ReviewForm from "@/components/ReviewForm";
-import { getConditions } from "@/lib/conditions";
+import { getNight } from "@/lib/night";
+import { getSkyConditions } from "@/lib/astronomy";
 import { explainScore } from "@/lib/score";
 import { bortleColor, bortleLabel, scoreColor } from "@/lib/bortle";
 import { ogFor, SITE_URL, jsonLdScript } from "@/lib/site";
@@ -27,7 +28,8 @@ import FadeIn from "@/components/FadeIn";
 import { getCachedObservationPlan } from "@/lib/observation-plan";
 import {
   nightOf,
-  todayInBA,
+  tonightInBA,
+  formatBATime,
   maxForecastDate,
   formatBADate,
 } from "@/lib/observation-time";
@@ -84,21 +86,22 @@ export default async function PuntoPage({
   );
 
   // Llamadas independientes en paralelo (antes eran 3 round-trips en serie).
-  // El score representa la noche; se calcula en la medianoche astronómica.
-  const [conditions, session, reviews] = await Promise.all([
-    getConditions({
-      lat: point.lat,
-      lng: point.lng,
-      bortle: point.bortle,
-      date: new Date(plan.midnightMs),
-    }),
+  // El score es el de la mejor franja de la noche, no el de un instante.
+  const [night, session, reviews] = await Promise.all([
+    getNight(point, plan),
     auth(),
     getReviews(point.id),
   ]);
 
-  const { score, sky, weather } = conditions;
-  const moon = sky.moon;
-  const explanation = score ? explainScore(score) : null;
+  const moon = getSkyConditions(
+    new Date(plan.midnightMs),
+    point.lat,
+    point.lng,
+  ).moon;
+  const weather = night?.weather;
+  const franja = night
+    ? `${formatBATime(new Date(night.desdeMs))}–${formatBATime(new Date(night.hastaMs))}`
+    : null;
   const hospedajes = parseHospedajes(point.hospedajes);
 
   // Ambas dependen de la sesión y son independientes entre sí → en paralelo.
@@ -191,7 +194,7 @@ export default async function PuntoPage({
                 · {plan.duskLabel}–{plan.dawnLabel}
               </span>
             </p>
-            <DatePicker current={dateStr} min={todayInBA()} max={maxForecastDate()} />
+            <DatePicker current={dateStr} min={tonightInBA()} max={maxForecastDate()} />
           </section>
         </FadeIn>
 
@@ -213,15 +216,17 @@ export default async function PuntoPage({
               dejá que el telescopio haga el resto.
             </p>
           )}
-          {score ? (
+          {night ? (
             <AnimatedScore
-              score={score.score}
-              rating={score.rating}
-              color={scoreColor(score.score)}
-              breakdown={score.breakdown}
-              explanation={explanation}
+              score={night.score}
+              rating={night.rating}
+              color={scoreColor(night.score)}
+              breakdown={night.breakdown}
+              explanation={explainScore(night)}
+              franja={franja}
+              esHoy={dateStr === tonightInBA()}
             />
-          ) : dateStr > maxForecastDate() || dateStr < todayInBA() ? (
+          ) : dateStr > maxForecastDate() || dateStr < tonightInBA() ? (
             <p className="text-sm text-fg-muted">
               Esa fecha está fuera del rango de pronóstico. Elegí una entre
               hoy y el {formatBADate(maxForecastDate())}.
@@ -258,7 +263,7 @@ export default async function PuntoPage({
             </div>
 
             <div>
-              <SectionTitle>El clima</SectionTitle>
+              <SectionTitle>El clima{franja && ` · ${franja}`}</SectionTitle>
               {weather ? (
                 <dl className="mt-3 space-y-2 text-sm">
                   <div className="flex justify-between">

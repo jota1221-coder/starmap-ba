@@ -56,6 +56,25 @@ describe("computeScore — casos extremos", () => {
     expect(conLunaAbajo.score).toBe(sinLuna.score);
   });
 
+  it("luna llena a 25° (verano): un Bortle 2 despejado no llega a 'Bueno'", () => {
+    const r = computeScore({ ...base, bortle: 2, moonIllumination: 1, moonAltitude: 25 });
+    expect(r.score).toBeLessThan(40);
+  });
+
+  it("la misma Luna perjudica mucho más a un cielo oscuro que a uno urbano", () => {
+    const luna = { moonIllumination: 1, moonAltitude: 45 };
+    const factor = (bortle: number) =>
+      computeScore({ ...base, ...luna, bortle }).breakdown[2].value;
+    expect(factor(2)).toBeLessThan(factor(8));
+  });
+
+  it("más Luna nunca mejora el score", () => {
+    const at = (moonIllumination: number) =>
+      computeScore({ ...base, bortle: 3, moonIllumination, moonAltitude: 40 }).score;
+    const scores = [0, 0.1, 0.25, 0.5, 0.75, 1].map(at);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+  });
+
   it("score siempre dentro de 0-100", () => {
     for (let b = 1; b <= 9; b++) {
       const r = computeScore({ ...base, bortle: b, cloudCoverLow: 50 });

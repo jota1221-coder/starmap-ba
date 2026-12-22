@@ -15,6 +15,8 @@ interface Props {
   color: string;
   breakdown: Breakdown[];
   explanation: string | null;
+  franja: string | null; // mejor tramo de la noche, "22:00–00:30"
+  esHoy: boolean;
 }
 
 const SIZE = 96; // h-24 w-24
@@ -28,6 +30,8 @@ export default function AnimatedScore({
   color,
   breakdown,
   explanation,
+  franja,
+  esHoy,
 }: Props) {
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true, margin: "-40px" });
@@ -106,7 +110,7 @@ export default function AnimatedScore({
         {/* Rating + descripción */}
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-fg-faint">
-            Pronóstico de esta noche
+            {esHoy ? "Pronóstico de esta noche" : "Pronóstico de esa noche"}
           </p>
           <motion.p
             className="mt-1 text-2xl font-semibold tracking-tight"
@@ -118,9 +122,12 @@ export default function AnimatedScore({
             {rating}
           </motion.p>
           <p className="mt-1 text-xs text-fg-faint">
-            Mide las condiciones de{" "}
-            <span className="text-fg-muted">esta noche</span> (nubes y Luna),
-            no la calidad del lugar.
+            {franja && (
+              <>
+                Mejor franja: <span className="tnum text-fg-muted">{franja}</span>.{" "}
+              </>
+            )}
+            Combina nubes, Luna y oscuridad del lugar.
           </p>
         </div>
       </div>
