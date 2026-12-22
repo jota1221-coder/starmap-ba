@@ -26,6 +26,7 @@ import NightPlan from "@/components/NightPlan";
 import AnimatedScore from "@/components/AnimatedScore";
 import FadeIn from "@/components/FadeIn";
 import { getCachedObservationPlan } from "@/lib/observation-plan";
+import { getCieloProfundo } from "@/lib/cielo-profundo";
 import {
   nightOf,
   tonightInBA,
@@ -299,12 +300,13 @@ export default async function PuntoPage({
           <section>
             <SectionTitle>Dónde apuntar y a qué hora</SectionTitle>
             <p className="mt-2 mb-5 text-sm text-fg-muted">
-              Recorrido de cada astro durante la noche. El{" "}
-              <span className="text-accent">★</span> marca su mejor momento (cuando
-              está más alto).
+              Lo mejor para ver desde acá en la noche elegida. El{" "}
+              <span className="text-accent">★</span> marca el mejor momento de cada
+              uno: cuando está más alto y, si es tenue, sin Luna.
             </p>
             <NightPlan
               objects={plan.objects}
+              cieloProfundo={getCieloProfundo(point, plan)}
               duskMs={plan.duskMs}
               dawnMs={plan.dawnMs}
               duskLabel={plan.duskLabel}

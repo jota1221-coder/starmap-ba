@@ -2,13 +2,16 @@
 
 import { useState, useEffect, useCallback } from "react";
 import SkyPointer from "./SkyPointer";
+import Buscador from "./Buscador";
 import AltitudeCurve from "./AltitudeCurve";
 import type { ObjectPlan } from "@/lib/observation-plan";
+import type { ObjetoVisible } from "@/lib/cielo-profundo";
 import { BODY_COLOR } from "@/lib/theme";
 import { compassHeading } from "@/lib/compass";
 
 interface NightPlanProps {
   objects: ObjectPlan[];
+  cieloProfundo: ObjetoVisible[];
   duskMs: number;
   dawnMs: number;
   duskLabel: string;
@@ -19,6 +22,7 @@ type CompassState = "idle" | "requesting" | "active" | "unavailable";
 
 export default function NightPlan({
   objects,
+  cieloProfundo,
   duskMs,
   dawnMs,
   duskLabel,
@@ -72,7 +76,7 @@ export default function NightPlan({
 
   useEffect(() => stopCompass, [stopCompass]);
 
-  if (objects.length === 0) {
+  if (objects.length === 0 && cieloProfundo.length === 0) {
     return (
       <p className="text-sm text-fg-faint">
         Ningún astro mayor se eleva lo suficiente sobre el horizonte esta noche.
@@ -109,7 +113,43 @@ export default function NightPlan({
         )}
       </div>
 
+      {cieloProfundo.length > 0 && (
+        <>
+          <h3 className="mb-4 font-semibold tracking-tight text-fg">
+            Estrellas, nebulosas y galaxias
+          </h3>
+          <ul className="mb-10 space-y-6">
+            {cieloProfundo.map((o) => (
+              <li key={o.nombre}>
+                <SkyPointer
+                  nombre={o.nombre}
+                  azimuth={o.azimuth}
+                  altitude={o.altitude}
+                  timeLabel={o.timeLabel}
+                  deviceHeading={heading}
+                >
+                  <p className="mt-1 text-sm leading-relaxed text-pretty text-fg-muted">
+                    <span className="text-fg">{o.con}.</span> {o.detalle}
+                  </p>
+                  {o.tapadoPorLuna && (
+                    <p className="mt-1 text-xs text-accent">
+                      Con esta Luna casi no se va a ver.
+                    </p>
+                  )}
+                </SkyPointer>
+                {o.mapa && <Buscador nombre={o.nombre} mapa={o.mapa} />}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       {/* Un bloque por astro */}
+      {objects.length > 0 && (
+        <h3 className="mb-4 font-semibold tracking-tight text-fg">
+          Luna y planetas
+        </h3>
+      )}
       <div className="space-y-8">
         {objects.map((obj) => (
           <div key={obj.key}>

@@ -14,6 +14,7 @@ interface SkyPointerProps {
   deviceHeading: number | null; // null = sin giroscopio activo
   color?: string;
   timeLabel?: string; // hora del mejor momento (HH:mm)
+  children?: React.ReactNode; // detalle extra debajo de la posición
 }
 
 const CARDINALS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
@@ -30,6 +31,7 @@ export default function SkyPointer({
   deviceHeading,
   color = "#d6a862",
   timeLabel,
+  children,
 }: SkyPointerProps) {
   // Ángulo de la flecha relativo a la pantalla.
   // Si deviceHeading está activo, rotamos para compensar la orientación real.
@@ -105,6 +107,7 @@ export default function SkyPointer({
             Brújula activa — la flecha apunta al objeto
           </p>
         )}
+        {children}
       </div>
     </div>
   );
