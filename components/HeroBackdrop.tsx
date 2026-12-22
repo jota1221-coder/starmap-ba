@@ -44,11 +44,26 @@ export default function HeroBackdrop() {
         {/* Sombra del lado del título: el resto de la galaxia queda sin tocar */}
         <div className="viaje-sombra absolute inset-0" />
         <div ref={marca} className="viaje-sol" style={SOL}>
-          <svg width="132" height="44" viewBox="0 0 132 44" className="absolute -left-2 -top-9">
-            <circle cx="8" cy="36" r="5" fill="none" stroke="var(--color-accent)" strokeWidth="1.5" />
-            <path d="M12 32.5 28 16h8" fill="none" stroke="var(--color-accent)" strokeWidth="1.25" />
+          {/* Va derecho hacia arriba: el Sol da la vuelta entera y así el cartel
+              entra en cualquier pantalla, esté donde esté. Con fondo y borde
+              oscuros: pasa por lo más claro y por lo más negro de la galaxia. */}
+          <svg
+            width="18"
+            height="38"
+            viewBox="0 0 18 38"
+            fill="none"
+            className="absolute -left-[9px] -top-[29px]"
+          >
+            <g stroke="var(--color-ink)" strokeOpacity="0.6" strokeWidth="4.5">
+              <circle cx="9" cy="29" r="5" />
+              <path d="M9 24V0" />
+            </g>
+            <g stroke="var(--color-accent)" strokeWidth="1.5">
+              <circle cx="9" cy="29" r="5" />
+              <path d="M9 24V0" />
+            </g>
           </svg>
-          <span className="absolute -top-8 left-8 whitespace-nowrap text-sm font-medium text-fg">
+          <span className="absolute bottom-[28px] left-0 -translate-x-1/2 whitespace-nowrap rounded-md bg-ink/80 px-2 py-0.5 text-sm font-medium text-fg">
             Estás acá
           </span>
         </div>

@@ -48,18 +48,29 @@ vec4 salida(vec3 c) { return vec4(revelar(c) + (ign(gl_FragCoord.xy) - .5) / 255
 // La imagen es plana, vista de arriba. Se la levanta en un disco con espesor
 // real (fino en los brazos, abultado en el centro) y se lo recorre con el rayo:
 // así cambia de forma al mover la cámara, como un objeto y no como una foto.
+//
+// Casi toda la luz está pegada al plano. Por eso las muestras no van parejas a lo
+// largo del rayo sino donde está la luz, y con pocas alcanza: es lo que permite
+// tener la galaxia girando todo el tiempo en un celular.
 export const FRAG_GALAXIA = `${COMUN}
 uniform vec3 uEye;
 uniform float uExpo;
+uniform int uPasos;      // impar: así siempre hay una muestra justo en el plano
+uniform float uAzar;     // 0 = muestras fijas; 1 = corridas al azar en cada píxel
+uniform float uCuadro;   // cambia en cada cuadro: el azar no deja una trama quieta
 uniform sampler2D uGalaxia;
-const int PASOS = 16;
 const vec3 LUM = vec3(.3, .5, .2);
+const float H = .009;      // grosor del disco
+const float ALTO = .045;   // cinco veces eso: más allá no queda luz
+
+// Qué parte de la luz queda por debajo de la altura z, y a qué altura queda esa parte.
+float debajo(float z) { return z < 0. ? .5 * exp(z / H) : 1. - .5 * exp(-z / H); }
+float altura(float f) { return f < .5 ? H * log(2. * f) : -H * log(2. - 2. * f); }
 
 void main() {
   vec3 rd = rayo(), ro = uEye;
-  float alto = .045;   // cinco veces el grosor del disco: más allá no queda luz
   float rz = abs(rd.z) < 1e-4 ? 1e-4 : rd.z;
-  float ta = (alto - ro.z) / rz, tb = (-alto - ro.z) / rz;
+  float ta = (ALTO - ro.z) / rz, tb = (-ALTO - ro.z) / rz;
   float t0 = max(min(ta, tb), 0.), t1 = max(ta, tb);
   float a = dot(rd.xy, rd.xy), b = dot(ro.xy, rd.xy), c = dot(ro.xy, ro.xy) - 1.;
   float d = b * b - a * c;
@@ -70,36 +81,38 @@ void main() {
     t0 = max(t0, (-b - s) / a);
     t1 = min(t1, (-b + s) / a);
     if (t1 > t0) {
-      // Las muestras se juntan cerca del plano, que es donde está la materia.
-      float tm = clamp(-ro.z / rz, t0, t1);
-      float az = ign(gl_FragCoord.xy);
-      for (int i = 0; i < PASOS; i++) {
-        float u = (float(i) + az) / float(PASOS) * 2. - 1.;
-        float largo = u < 0. ? tm - t0 : t1 - tm;
-        float t = tm + sign(u) * largo * u * u;
-        float dt = 2. * abs(u) * largo * 2. / float(PASOS);
-        vec3 p = ro + rd * t;
+      float f0 = debajo(ro.z + rz * t0), f1 = debajo(ro.z + rz * t1);
+      float az = .5 + (ign(gl_FragCoord.xy + uCuadro) - .5) * uAzar;
+      float cada = 1. / float(uPasos);
+      // Las de las puntas pesan menos (6u(1-u)): correr todas juntas casi no cambia
+      // la suma, y eso es lo que evita el grano. Lo de abajo la deja exacta.
+      float luz = abs(f1 - f0) / abs(rz) * 6. * cada / (1. - (6. * az * (az - 1.) + 1.) * cada * cada);
+      float media = float(textureSize(uGalaxia, 0).x) * .5;   // píxeles de imagen por radio
+      for (int i = 0; i < uPasos; i++) {
+        float u = (float(i) + az) * cada;
+        float peso = luz * u * (1. - u);
+        float zs = altura(mix(f0, f1, u * u * (3. - 2. * u)));
+        float z = abs(zs);
+        float t = clamp((zs - ro.z) / rz, t0, t1);
+        vec2 p = ro.xy + rd.xy * t;
         vec2 uv = vec2(p.x, -p.y) * .5 + .5;
-        float z = abs(p.z);
         // Lejos del plano queda solo la luz de conjunto: se lee la imagen cada
         // vez más borrosa. Sin esto, cada estrella se estira como una cortina.
-        float huella = t * uPx * 1024. / sqrt(max(abs(rd.z), .12));
-        float lod = max(.5 * log2(1. + huella * huella + z * z * 6.0e6) - .75, 0.);
+        float huella = t * uPx * media / sqrt(max(abs(rd.z), .12));
+        float alza = z * media * 2.4;
+        float lod = max(.5 * log2(1. + huella * huella + alza * alza) - .75, 0.);
         vec3 e = textureLod(uGalaxia, uv, lod).rgb;
-        float h = .009;
-        float dens = exp(-z / h) / (2. * h);
         // Contraste de foto larga: los huecos entre brazos quedan oscuros.
         float lum = dot(e, LUM);
         e = mix(vec3(lum), e, .80) * (.10 + 1.75 * lum);
+        col += trans * e * peso;
         // Polvo: donde la imagen es más oscura que su entorno, tapa lo de atrás.
         // Está pegado al plano: más arriba no hace falta ni mirar.
-        float polvo = 0.;
         if (z < .015) {
-          float entorno = dot(textureLod(uGalaxia, uv, 5.5).rgb, LUM);
-          polvo = clamp((entorno - lum) * 5., 0., 1.) * exp(-z / .003);
+          float entorno = dot(textureLod(uGalaxia, uv, log2(media) - 4.5).rgb, LUM);
+          float polvo = clamp((entorno - lum) * 5., 0., 1.) * exp(-z / .003);
+          trans *= exp(-polvo * peso * 2. * H * exp(z / H) * 110.);
         }
-        col += trans * e * dens * dt;
-        trans *= exp(-polvo * dt * 110.);
       }
     }
   }
@@ -168,17 +181,25 @@ float ruido1(float x) { float i = floor(x), f = fract(x); return mix(hash(i), ha
 void main() {
   vec3 rd = rayo();
 
-  // La Vía Láctea fotografiada desde la Tierra, puesta donde corresponde.
+  // La Vía Láctea fotografiada desde la Tierra, puesta donde corresponde. La foto
+  // da la vuelta entera: se puede llegar mirando para cualquier lado.
   vec3 g = normalize(uCamCielo * vec3(vP * uFov, 1.));
   vec2 lb = vec2(atan(g.x, g.y), asin(clamp(g.z, -1., 1.))) * 180. / PI;
-  vec3 col = textureLod(uCielo, vec2(.5 + lb.x / 150., .5 - lb.y / 100.), 0.).rgb * uCieloBrillo;
+  vec3 col = textureLod(uCielo, vec2(.5 + lb.x / 360., .5 - lb.y / 100.), 0.).rgb * uCieloBrillo;
+
+  // De lejos, todo lo que gira alrededor del Sol entra en un puñado de píxeles:
+  // en el resto de la pantalla no hace falta ni buscar.
+  vec3 aSol = -uEye;
+  float dSol = length(aSol);
+  float th = length(rd - aSol / dSol);
+  bool cercaDelSol = th * (dSol - 7.) < 7.5;
 
   // Órbitas: líneas finas, más marcadas detrás de cada planeta.
   float t = -uEye.z / (abs(rd.z) < 1e-5 ? 1e-5 : rd.z);
   vec3 p = uEye + rd * t;
   float r = length(p.xy);
   float w = max(fwidth(r), 1e-5);
-  if (uOrbitas > 0. && t > 0.) {
+  if (uOrbitas > 0. && t > 0. && cercaDelSol) {
     float ang = atan(p.y, p.x);
     float linea = 0.;
     for (int i = 0; i < 8; i++) {
@@ -192,9 +213,6 @@ void main() {
   }
 
   // Sol
-  vec3 aSol = -uEye;
-  float dSol = length(aSol);
-  float th = length(rd - aSol / dSol);
   float al = max(.034 / dSol, uPx * 1.2);
   float disco = smoothstep(al * 1.25 + uPx, al * .55, th);
   float halo = .9 * exp(-th / (al * 1.15)) + .30 * exp(-th / (al * 3.6)) + .16 * al / (th + al * .7) * exp(-th * 2.1);
@@ -202,7 +220,7 @@ void main() {
   float tapado = 0.;
 
   // Planetas
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 8 && cercaDelSol; i++) {
     if (i == 2) continue;   // la Tierra tiene su propio dibujo
     vec3 c = uPlaneta[i].xyz;
     vec3 oc = uEye - c;
@@ -370,6 +388,7 @@ uniform sampler3D uRuido;
 uniform float uTecho, uAbre, uAvance, uTapa;
 uniform vec2 uDeriva;
 uniform float uAnochecer;
+uniform float uTranco;   // 1 = pasos normales; más largos en celulares
 const int PASOS = 38;
 const vec3 LUZ = normalize(vec3(-.66, .30, .46));
 
@@ -410,7 +429,7 @@ void main() {
   vec3 cCiudad = vec3(.95, .50, .18);
 
   for (int i = 0; i < PASOS; i++) {
-    float dt = .11 + t * .052;
+    float dt = (.11 + t * .052) * uTranco;
     float tt = t + dt * az;
     if (tt > fin || trans < .015) break;
     vec3 p = rd * tt;
@@ -442,24 +461,25 @@ void main() {
 }`;
 
 /**
- * Amplía el buffer chico de las nubes. Cada píxel promedia un bloque de 4x4 del
- * buffer, todos con el mismo peso: justo la grilla del desfase, que se cancela.
- * Son 9 lecturas porque la placa interpola de a dos.
+ * Amplía el buffer chico de las nubes (la parte que se usó: `uTam`). Cada píxel
+ * promedia un bloque de 4x4 del buffer, todos con el mismo peso: justo la grilla
+ * del desfase, que se cancela. Son 9 lecturas porque la placa interpola de a dos.
  */
 export const FRAG_COMPONER = `${CABECERA}
 in vec2 vP;
 out vec4 o;
 uniform sampler2D uCapa;
+uniform vec2 uTam;
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 void main() {
   vec2 n = vec2(textureSize(uCapa, 0));
-  vec2 x = (vP * .5 + .5) * n;
+  vec2 x = (vP * .5 + .5) * uTam;
   vec2 i0 = floor(x) - 2., f = fract(x);
   vec2 pos[3] = vec2[3](i0 + .5 + 1. / (2. - f), i0 + 2.5, i0 + 3.5 + f / (1. + f));
   vec2 peso[3] = vec2[3]((2. - f) * .25, vec2(.25), (1. + f) * .25);
   vec4 c = vec4(0);
   for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++)
-    c += texture(uCapa, vec2(pos[i].x, pos[j].y) / n) * peso[i].x * peso[j].y;
+    c += texture(uCapa, min(vec2(pos[i].x, pos[j].y), uTam - .5) / n) * peso[i].x * peso[j].y;
   o = c + vec4(vec3((ign(gl_FragCoord.xy) - .5) / 255.) * c.a, 0.);
 }`;
 

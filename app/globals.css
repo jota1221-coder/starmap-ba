@@ -126,6 +126,7 @@ body {
 }
 .viaje-caja {
   z-index: -10;
+  transition: opacity 400ms ease-out;
 }
 .viaje-caja canvas {
   display: block;
@@ -133,6 +134,26 @@ body {
   height: 100%;
   opacity: 0;
   transition: opacity 700ms ease-out;
+}
+/* Cuando el viaje no puede seguir: la imagen se acerca y se apaga sobre el color
+   del sitio, y después la caja entera deja ver el mapa. Los tiempos están también
+   en lib/viaje/viaje.ts. */
+@keyframes viaje-acercar {
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+.viaje-caja[data-salida] {
+  background: var(--color-ink);
+}
+.viaje-caja[data-salida] canvas {
+  animation: viaje-acercar 900ms cubic-bezier(0.55, 0, 0.85, 0.5) forwards;
+}
+/* Si partió antes de que cargara la galaxia en 3D, se acerca la imagen fija. */
+html[data-viaje] picture.viaje-lienzo img {
+  transform: scale(1.3);
+  transition: transform 4s ease-in;
 }
 /* Sombra detrás del título. En rem: acompaña a la columna de texto, no al ancho
    de la pantalla, así en un monitor grande no apaga la galaxia. */
@@ -149,20 +170,22 @@ body {
   top: 0;
   left: 0;
   transform: translate3d(calc(50vw + var(--sol-x)), calc(50lvh + var(--sol-y)), 0);
-  /* Va encima de la parte clara de la galaxia: varias capas para que se lea. */
-  text-shadow:
-    0 0 3px var(--color-ink),
-    0 0 6px var(--color-ink),
-    0 0 10px var(--color-ink),
-    0 0 16px var(--color-ink);
+  transition: opacity 600ms ease-out;
 }
 @media (max-aspect-ratio: 3/4) {
   .viaje-sombra {
-    background: linear-gradient(
-      to top,
-      color-mix(in oklab, var(--color-ink) 96%, transparent) 34%,
-      transparent 66%
-    );
+    background:
+      linear-gradient(
+        to top,
+        color-mix(in oklab, var(--color-ink) 96%, transparent) 34%,
+        transparent 66%
+      ),
+      /* La galaxia pasa por atrás del menú. */
+      linear-gradient(
+        to bottom,
+        color-mix(in oklab, var(--color-ink) 78%, transparent) 2.5rem,
+        transparent 6rem
+      );
   }
   .viaje-sol {
     transform: translate3d(calc(50vw + var(--sol-vx)), calc(50lvh + var(--sol-vy)), 0);
@@ -194,9 +217,13 @@ html[data-viaje] .viaje-sale {
 html[data-viaje] .viaje-velo {
   opacity: 0;
 }
-/* Agrandado, el contenido se sale de la pantalla: sin esto aparece una barra. */
+/* Agrandado, el contenido se sale de la pantalla: sin esto aparece una barra, y en
+   un celular se ensancha la página entera. */
 html[data-viaje] {
   overflow-x: hidden;
+}
+html[data-viaje] body {
+  overflow-x: clip;
 }
 html:is([data-viaje="encima"], [data-viaje="abre"]) {
   overflow: hidden;

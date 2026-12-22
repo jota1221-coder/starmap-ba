@@ -15,16 +15,24 @@ const FRENO_TEXTO = {
   luna: "la Luna aclara demasiado el cielo",
 } as const;
 
+// Se crean una sola vez: armar un formateador es lo más lento de esta barra.
+const DIA_CORTO = new Intl.DateTimeFormat("es-AR", {
+  weekday: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const DIA_LARGO = new Intl.DateTimeFormat("es-AR", {
+  weekday: "long",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
 function diaCorto(fecha: string): string {
-  return new Intl.DateTimeFormat("es-AR", { weekday: "short", day: "numeric", timeZone: "UTC" })
-    .format(new Date(`${fecha}T12:00:00Z`))
-    .replace(",", "");
+  return DIA_CORTO.format(new Date(`${fecha}T12:00:00Z`)).replace(",", "");
 }
 
 function diaLargo(fecha: string): string {
-  return new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", timeZone: "UTC" })
-    .format(new Date(`${fecha}T12:00:00Z`))
-    .replace(",", "");
+  return DIA_LARGO.format(new Date(`${fecha}T12:00:00Z`)).replace(",", "");
 }
 
 /**

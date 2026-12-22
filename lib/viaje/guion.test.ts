@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { BA_CENTER, INITIAL_ZOOM } from "../mapa-inicial";
 import {
+  type Drift,
+  QUIETA,
   SOL_EN_GALAXIA,
   T_APERTURA,
   T_CUBIERTO,
+  T_ESPERA,
   T_NAVEGAR,
   type Viewport,
+  acortarGiro,
   cuadro,
   paradaEn,
   solEnInicio,
@@ -20,6 +24,12 @@ const PANTALLAS: [string, Viewport][] = [
 ];
 const pasos = (desde: number, hasta: number, dt = 1 / 60) =>
   Array.from({ length: Math.round((hasta - desde) / dt) }, (_, i) => desde + i * dt);
+
+/** La galaxia gira sin parar: el viaje puede arrancar en cualquier punto de la vuelta. */
+const VUELTA: Drift[] = Array.from({ length: 24 }, (_, i) => ({
+  ...QUIETA,
+  giro: acortarGiro(i * 15 * RAD),
+}));
 
 const enTierra = (lat: number, lng: number): Vec3 => [
   Math.cos(lat * RAD) * Math.cos(lng * RAD),
@@ -36,9 +46,12 @@ function enPantalla(p: Vec3, eye: Vec3, cam: Basis, v: Viewport): [number, numbe
 
 describe.each(PANTALLAS)("el viaje en %s", (_, v) => {
   it("siempre se acerca: nunca retrocede", () => {
-    const alSol = pasos(0.5, 2.1).map((t) => length(sub(cuadro(t, v).galaxia!.eye, SOL_EN_GALAXIA)));
     const aLaTierra = pasos(1.7, T_CUBIERTO).map((t) => length(cuadro(t, v).sistema!.tierra.eye));
-    for (const d of [alSol, aLaTierra]) {
+    // Con el Sol del otro lado, primero rodea el núcleo: por eso se mira ya en camino.
+    const alSol = VUELTA.map((drift) =>
+      pasos(1, 2.1).map((t) => length(sub(cuadro(t, v, { drift }).galaxia!.eye, SOL_EN_GALAXIA))),
+    );
+    for (const d of [aLaTierra, ...alSol]) {
       for (let i = 1; i < d.length; i++) expect(d[i]).toBeLessThanOrEqual(d[i - 1] + 1e-9);
     }
   });
@@ -49,22 +62,29 @@ describe.each(PANTALLAS)("el viaje en %s", (_, v) => {
         Math.acos(Math.min(1, dot(a.fwd, b.fwd))),
         Math.acos(Math.min(1, dot(a.up, b.up))),
       ) / RAD;
-    let antes = cuadro(0, v);
-    for (const t of pasos(1 / 60, T_CUBIERTO)) {
-      const c = cuadro(t, v);
-      if (c.galaxia && antes.galaxia) expect(giro(c.galaxia.cam, antes.galaxia.cam)).toBeLessThan(2);
-      if (c.sistema && antes.sistema) {
-        expect(giro(c.sistema.cam, antes.sistema.cam)).toBeLessThan(2);
-        expect(giro(c.sistema.camCielo, antes.sistema.camCielo)).toBeLessThan(2);
+    for (const drift of VUELTA) {
+      let antes = cuadro(0, v, { drift });
+      for (const t of pasos(1 / 60, T_CUBIERTO)) {
+        const c = cuadro(t, v, { drift });
+        if (c.galaxia && antes.galaxia) {
+          expect(giro(c.galaxia.cam, antes.galaxia.cam)).toBeLessThan(2);
+          expect(giro(c.galaxia.camFondo, antes.galaxia.camFondo)).toBeLessThan(2);
+        }
+        if (c.sistema && antes.sistema) {
+          expect(giro(c.sistema.cam, antes.sistema.cam)).toBeLessThan(2);
+          expect(giro(c.sistema.camCielo, antes.sistema.camCielo)).toBeLessThan(2);
+        }
+        antes = c;
       }
-      antes = c;
     }
   });
 
   it("la galaxia y el cielo del Sistema Solar coinciden cuando se pasan la posta", () => {
-    const { galaxia, sistema } = cuadro(1.95, v);
-    for (const eje of ["right", "up", "fwd"] as const) {
-      expect(dot(galaxia!.cam[eje], sistema!.camCielo[eje])).toBeCloseTo(1, 6);
+    for (const drift of VUELTA) {
+      const { galaxia, sistema } = cuadro(1.95, v, { drift });
+      for (const eje of ["right", "up", "fwd"] as const) {
+        expect(dot(galaxia!.cam[eje], sistema!.camCielo[eje])).toBeCloseTo(1, 6);
+      }
     }
   });
 
@@ -90,10 +110,50 @@ describe.each(PANTALLAS)("el viaje en %s", (_, v) => {
     expect(-yn * Math.cos(lat * RAD) / pxPorGrado).toBeCloseTo(1, 1);
   });
 
-  it("la marca del Sol cae dentro de la pantalla y arriba del título", () => {
-    const [x, y] = solEnInicio(v);
-    expect(Math.abs(x) * v.height).toBeLessThan(v.width / 2 - 40);
-    expect(y).toBeLessThan(0.05);
+  it("la marca del Sol da toda la vuelta sin salirse de la pantalla", () => {
+    for (const drift of VUELTA) {
+      const [x, y] = solEnInicio(v, drift);
+      expect(Math.abs(x) * v.height).toBeLessThan(v.width / 2 - 44); // medio cartel, con aire
+      expect(y).toBeLessThan(0.05); // por debajo del título, nunca (si lo cruza, se apaga)
+      expect((0.5 + y) * v.height - 52).toBeGreaterThan(48); // el cartel, más abajo que el menú
+    }
+  });
+});
+
+describe("la galaxia del inicio", () => {
+  const v = PANTALLAS[0][1];
+
+  it("arranca igual que la imagen fija", () => {
+    expect(cuadro(0, v, { drift: QUIETA })).toEqual(cuadro(0, v));
+  });
+
+  it("gira en el sentido de las agujas del reloj, y el fondo queda quieto", () => {
+    const angulo = (giro: number) => {
+      const { eye } = cuadro(0, v, { drift: { ...QUIETA, giro } }).galaxia!;
+      return Math.atan2(eye[1], eye[0]);
+    };
+    // Vista desde la galaxia, la cámara va en contra: es la galaxia la que gira a favor.
+    expect(angulo(0.1) - angulo(0)).toBeCloseTo(0.1, 6);
+    const fondo = (giro: number) => cuadro(0, v, { drift: { ...QUIETA, giro } }).galaxia!.camFondo;
+    for (const eje of ["right", "up", "fwd"] as const) {
+      expect(dot(fondo(2)[eje], fondo(0)[eje])).toBeCloseTo(1, 9);
+    }
+  });
+
+  it("al partir no desanda vueltas enteras", () => {
+    for (const vueltas of [0, 1, 7]) {
+      for (let g = 0; g < 360; g += 10) {
+        const corto = acortarGiro((vueltas * 360 + g) * RAD) / RAD;
+        expect(corto).toBeGreaterThanOrEqual(-205 - 1e-6);
+        expect(corto).toBeLessThanOrEqual(155 + 1e-6);
+        expect((((corto - g) % 360) + 360.0000001) % 360).toBeLessThan(1e-3);
+      }
+    }
+  });
+
+  it("si hay que esperar, se frena antes de que haga falta el resto", () => {
+    expect(cuadro(T_ESPERA + 0.3, v).sistema).toBeNull();
+    expect(paradaEn(T_ESPERA)).toBe("galaxia");
   });
 });
 

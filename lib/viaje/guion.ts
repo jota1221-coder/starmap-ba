@@ -32,8 +32,11 @@ export const T_CUBIERTO = 6.3;
 export const T_APERTURA = 2.1;
 /** Cuándo se pide /mapa, para que cargue mientras se termina de llegar. */
 export const T_NAVEGAR = 5.9;
-/** Hasta acá alcanza con la galaxia; después hacen falta el resto de las texturas. */
-export const T_SOLO_GALAXIA = 1.6;
+/**
+ * Hasta acá alcanza con la galaxia. Si todavía falta cargar algo del resto, la
+ * cámara frena en este punto y espera con la galaxia girando.
+ */
+export const T_ESPERA = 1.05;
 
 // ── Escalas ─────────────────────────────────────────────────────────────
 /** Lugar del Sol en la imagen de la galaxia (medido sobre la versión anotada de ESO). */
@@ -123,24 +126,50 @@ const galExpo = track([
 function encuadre(v: Viewport) {
   const p = portrait(v);
   return {
-    nucleo: [lerp(0.7, 0.06, p), lerp(0.3, 0.42, p)] as const,
+    nucleo: [lerp(0.7, 0.06, p), lerp(0.3, 0.5, p)] as const,
     azimut: lerp(26, 24, p) * RAD,
     roll: lerp(13, 24, p) * RAD,
     acerca: lerp(1, 1.42, p),
   };
 }
 
-/** Deriva lentísima de la cámara mientras el inicio está quieto. */
+/** Cuánto se apartó el inicio de la imagen fija, en radianes. */
 export interface Drift {
+  /** Lo que giró la galaxia, en el sentido de las agujas del reloj: como gira de verdad. */
+  giro: number;
+  /** Lo que se corrió la cámara, hacia el costado y hacia arriba. */
   az: number;
   el: number;
 }
-const QUIETA: Drift = { az: 0, el: 0 };
+export const QUIETA: Drift = { giro: 0, az: 0, el: 0 };
+
+/**
+ * La galaxia gira sin parar, así que el viaje puede arrancar con el Sol en
+ * cualquier lado. Al acercarse, la cámara rodea hasta 60 grados para llegar
+ * mirando al centro de la galaxia, que es la vista más linda. Si falta más, llega
+ * mirando para otro lado: rodear más en tan poco tiempo marea.
+ */
+const RODEO = 60 * RAD;
+function azimutDeLlegada(v: Viewport, drift: Drift) {
+  const desde = encuadre(v).azimut + drift.giro + drift.az;
+  return desde - clamp(desde, -RODEO, RODEO);
+}
+
+const VUELTA = 2 * Math.PI;
+/** El mismo giro contado por el lado corto: así el viaje no desanda vueltas enteras. */
+export const acortarGiro = (giro: number) =>
+  giro - VUELTA * Math.round((giro + 25 * RAD) / VUELTA);
+
+const girarZ = ([x, y, z]: Vec3, a: number): Vec3 => [
+  x * Math.cos(a) - y * Math.sin(a),
+  x * Math.sin(a) + y * Math.cos(a),
+  z,
+];
 
 function camaraGalaxia(t: number, v: Viewport, drift: Drift) {
   const e = encuadre(v);
   const k = galAzim(t);
-  const az = (e.azimut + drift.az) * k;
+  const az = lerp(azimutDeLlegada(v, drift), e.azimut + drift.giro + drift.az, k);
   const el = galElev(t) * RAD + drift.el * k;
   const dir: Vec3 = [Math.sin(az) * Math.cos(el), -Math.cos(az) * Math.cos(el), Math.sin(el)];
   // Del núcleo de la galaxia al Sol, que termina en el centro de la pantalla.
@@ -327,7 +356,14 @@ export interface Nubes {
 export interface Cuadro {
   /** Tangente del medio campo visual: horizontal y vertical. */
   fov: readonly [number, number];
-  galaxia: { op: number; expo: number; eye: Vec3; cam: Basis } | null;
+  galaxia: {
+    op: number;
+    expo: number;
+    eye: Vec3;
+    cam: Basis;
+    /** La cámara para lo que está detrás: la galaxia gira, el fondo no. */
+    camFondo: Basis;
+  } | null;
   sistema: {
     op: number;
     eye: Vec3;
@@ -343,9 +379,9 @@ export interface Cuadro {
 }
 
 /** Cómo está la cámara en el instante en que la galaxia le pasa la posta al Sistema Solar. */
-const posta = (v: Viewport) => ({
+const posta = (v: Viewport, drift: Drift) => ({
   de: camaraSistema(T_POSTA, v).cam,
-  a: camaraGalaxia(T_POSTA, v, QUIETA).cam,
+  a: camaraGalaxia(T_POSTA, v, drift).cam,
 });
 
 const VELOCIDAD_NUBES = 5.2; // unidades por segundo dentro de la nube
@@ -385,10 +421,18 @@ export function cuadro(t: number, v: Viewport, opts: OpcionesCuadro = {}): Cuadr
   const sOp = t >= T_CUBIERTO ? 0 : sisOp(t);
   const nOp = nubesOp(t);
 
+  let galaxia: Cuadro["galaxia"] = null;
+  if (gOp > 0) {
+    const { eye, cam } = camaraGalaxia(t, v, drift);
+    const quieto = (eje: Vec3) => girarZ(eje, -drift.giro);
+    const camFondo = { right: quieto(cam.right), up: quieto(cam.up), fwd: quieto(cam.fwd) };
+    galaxia = { op: gOp, expo: galExpo(t), eye, cam, camFondo };
+  }
+
   let sistema: Cuadro["sistema"] = null;
   if (sOp > 0) {
     const sis = camaraSistema(t, v);
-    const p = posta(v);
+    const p = posta(v, drift);
     sistema = {
       op: sOp,
       eye: sis.eye,
@@ -404,12 +448,7 @@ export function cuadro(t: number, v: Viewport, opts: OpcionesCuadro = {}): Cuadr
   if (cierre) nubes = nubesEn(T_CUBIERTO + cierre.t, cierre.op, null);
   else if (nOp > 0) nubes = nubesEn(t, nOp, apertura);
 
-  return {
-    fov,
-    galaxia: gOp > 0 ? { op: gOp, expo: galExpo(t), ...camaraGalaxia(t, v, drift) } : null,
-    sistema,
-    nubes,
-  };
+  return { fov, galaxia, sistema, nubes };
 }
 
 // ── Carteles ────────────────────────────────────────────────────────────

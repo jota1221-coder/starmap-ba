@@ -17,7 +17,7 @@ import {
 } from "react";
 import { MAPA_LISTO, mosaicosIniciales } from "@/lib/mapa-inicial";
 import type { Parada } from "@/lib/viaje/guion";
-import type { Viaje } from "@/lib/viaje/viaje";
+import type { Espera, Viaje } from "@/lib/viaje/viaje";
 
 /**
  * El viaje del inicio al mapa: la galaxia de fondo del inicio y, al tocar
@@ -39,12 +39,16 @@ type Fase =
 const RUTA = "/mapa";
 const MS_SALIDA = 400;
 /** Cuánto se espera a que cargue la galaxia si tocan el botón enseguida. */
-const MS_ESPERA = 1400;
+const MS_ESPERA = 2200;
 
 const CARTELES: Record<Parada, readonly [lugar: string, dato: string]> = {
   galaxia: ["La Vía Láctea", "100.000 años luz de punta a punta"],
   sistema: ["El Sistema Solar", "Tamaños y distancias achicados para que entren"],
   tierra: ["La Tierra", "12.742 km de diámetro"],
+};
+const AVISOS: Record<Espera, string> = {
+  viaje: "Cargando el resto del viaje…",
+  mapa: "Abriendo el mapa…",
 };
 
 interface ViajeCtx {
@@ -77,6 +81,24 @@ function sePuede() {
   return !matchMedia(REDUCIDO).matches && !lenta;
 }
 
+/** Lo que ocupa la marca "Estás acá" alrededor del Sol, en px y con algo de aire. */
+const MARCA = { lado: 44, arriba: 58, abajo: 10 };
+
+/** Si la marca quedaría encimada con el título, visto así como está la pantalla ahora. */
+function pisaElTitulo(x: number, y: number): boolean {
+  const titulo = document.querySelector("h1");
+  if (!titulo) return false;
+  const texto = document.createRange(); // renglón por renglón: la caja del título es más ancha
+  texto.selectNodeContents(titulo);
+  return [...texto.getClientRects()].some(
+    (r) =>
+      x + MARCA.lado > r.left &&
+      x - MARCA.lado < r.right &&
+      y + MARCA.abajo > r.top &&
+      y - MARCA.arriba < r.bottom,
+  );
+}
+
 /** Espera un hueco libre: primero que el inicio se vea y se pueda usar. */
 const huecoLibre = () =>
   new Promise<void>((listo) => {
@@ -94,9 +116,12 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
   const viaje = useRef<Viaje | null>(null);
   const cargando = useRef<Promise<Viaje | null> | null>(null);
   const preparado = useRef(false);
+  /** Tocaron el botón y todavía se está esperando a la galaxia. */
+  const pendiente = useRef(false);
 
   const [fase, setFase] = useState<Fase | null>(null);
   const [parada, setParada] = useState<Parada | null>(null);
+  const [espera, setEspera] = useState<Espera | null>(null);
 
   // Navegación común (sin animación) terminada: el contenido vuelve a verse.
   const [ruta, setRuta] = useState(pathname);
@@ -108,13 +133,57 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
   const enViaje = fase !== null && fase !== "corta";
   const activo = permitido && (pathname === "/" || enViaje);
 
+  const preparar = useCallback(() => {
+    if (preparado.current || !permitido) return;
+    preparado.current = true;
+    router.prefetch(RUTA, { kind: "full" });
+    void import("@/components/LeafletMap");
+    // Los mosaicos hacen falta recién al final: que no le saquen conexión al viaje.
+    void Promise.resolve(cargando.current)
+      .then((v) => v?.cargado)
+      .then(() => {
+        for (const url of mosaicosIniciales(window.innerWidth, window.innerHeight)) {
+          new Image().src = url; // quedan en la caché del navegador
+        }
+      });
+  }, [permitido, router]);
+
+  const partir = useCallback(
+    (v: Viaje | null) => {
+      if (!pendiente.current) return;
+      pendiente.current = false;
+      if (v?.partir()) return;
+      setFase("corta");
+      router.push(RUTA);
+    },
+    [router],
+  );
+  const iniciar = useCallback(() => {
+    if (!cargando.current) return false;
+    preparar();
+    setFase("sale");
+    pendiente.current = true;
+    if (viaje.current) partir(viaje.current);
+    else {
+      const limite = new Promise<null>((listo) => setTimeout(listo, MS_ESPERA, null));
+      void Promise.race([cargando.current, limite]).then(partir);
+    }
+    return true;
+  }, [preparar, partir]);
+  function saltar() {
+    if (pendiente.current) partir(null);
+    else viaje.current?.saltar();
+  }
+
   const navegar = useEffectEvent(() => router.push(RUTA));
+  const alSaltar = useEffectEvent(saltar);
 
   // Crea la escena al entrar al inicio y la desarma cuando ya no hace falta.
   useEffect(() => {
     const donde = caja.current;
     if (!activo || !donde) return;
     const corte = new AbortController();
+    let vueltas = 0;
     cargando.current = huecoLibre()
       .then(() => import("@/lib/viaje/viaje"))
       .then(({ crearViaje }) =>
@@ -122,15 +191,17 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
           donde,
           {
             sol: (x, y) => {
-              if (marca.current) marca.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+              const m = marca.current;
+              if (!m) return;
+              // Se mueve despacio: alcanza con mirar el título unas cuatro veces por segundo.
+              if (vueltas++ % 8 === 0) m.style.opacity = pisaElTitulo(x, y) ? "0" : "";
+              m.style.transform = `translate3d(${x}px, ${y}px, 0)`;
             },
             parada: setParada,
+            espera: setEspera,
             navegar: () => navegar(),
             abrir: () => setFase("abre"),
-            fin: () => {
-              setFase(null);
-              setParada(null);
-            },
+            fin: () => setFase(null),
           },
           corte.signal,
         ),
@@ -141,6 +212,9 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
           return null;
         }
         viaje.current = listo;
+        // El código del mapa, cuando no molesta: en un celular tarda en arrancar y,
+        // si se deja para el viaje, lo traba.
+        void listo.cargado.then(huecoLibre).then(() => import("@/components/LeafletMap"));
         return listo;
       })
       .catch((e) => {
@@ -154,6 +228,11 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
       cargando.current = null;
     };
   }, [activo]);
+
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has("diagnostico")) return;
+    void import("@/lib/viaje/diagnostico").then((m) => m.mostrarDiagnostico());
+  }, []);
 
   useEffect(() => {
     if (!fase) return;
@@ -171,13 +250,13 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!enViaje) return;
     const alTeclear = (e: KeyboardEvent) => {
-      if (e.key === "Escape") viaje.current?.saltar();
+      if (e.key === "Escape") alSaltar();
     };
     // "Atrás" en pleno viaje: se corta y vuelve a quedar el inicio.
     const alVolver = () => {
+      pendiente.current = false;
       viaje.current?.volver();
       setFase(null);
-      setParada(null);
     };
     const alLlegar = () => viaje.current?.mapaListo();
     window.addEventListener("keydown", alTeclear);
@@ -190,35 +269,9 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
     };
   }, [enViaje]);
 
-  const preparar = useCallback(() => {
-    if (preparado.current || !permitido) return;
-    preparado.current = true;
-    router.prefetch(RUTA, { kind: "full" });
-    void import("@/components/LeafletMap");
-    for (const url of mosaicosIniciales(window.innerWidth, window.innerHeight)) {
-      new Image().src = url; // quedan en la caché del navegador
-    }
-  }, [permitido, router]);
-
-  const iniciar = useCallback(() => {
-    if (!cargando.current) return false;
-    preparar();
-    setFase("sale");
-    const partir = (v: Viaje | null) => {
-      if (v?.partir()) return;
-      setFase("corta");
-      router.push(RUTA);
-    };
-    if (viaje.current) partir(viaje.current);
-    else {
-      const limite = new Promise<null>((listo) => setTimeout(listo, MS_ESPERA, null));
-      void Promise.race([cargando.current, limite]).then(partir);
-    }
-    return true;
-  }, [preparar, router]);
-
   const valor = useMemo(() => ({ iniciar, preparar, marca }), [iniciar, preparar]);
-  const cartel = parada && CARTELES[parada];
+  const lugar = parada && CARTELES[parada];
+  const dato = espera ? AVISOS[espera] : lugar?.[1];
 
   return (
     <Contexto value={valor}>
@@ -237,20 +290,22 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
           >
             <div role="status" className="viaje-cartel min-h-12">
               <AnimatePresence mode="wait">
-                {cartel && (
+                {dato && (
                   <motion.p
-                    key={cartel[0]}
+                    key={parada ?? "espera"}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0, transition: { duration: 0.35 } }}
                     exit={{ opacity: 0, transition: { duration: 0.2 } }}
                   >
-                    <span
-                      className="block text-xl font-semibold tracking-tight sm:text-2xl"
-                      style={{ fontFamily: "var(--font-display)" }}
-                    >
-                      {cartel[0]}
-                    </span>
-                    <span className="mt-1 block text-sm text-fg/80">{cartel[1]}</span>
+                    {lugar && (
+                      <span
+                        className="mb-1 block text-xl font-semibold tracking-tight sm:text-2xl"
+                        style={{ fontFamily: "var(--font-display)" }}
+                      >
+                        {lugar[0]}
+                      </span>
+                    )}
+                    <span className="block text-sm text-fg/80">{dato}</span>
                   </motion.p>
                 )}
               </AnimatePresence>
@@ -258,7 +313,7 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               autoFocus
-              onClick={() => viaje.current?.saltar()}
+              onClick={saltar}
               className="shrink-0 rounded-xl border border-white/25 bg-ink/50 px-5 py-3 text-sm font-medium text-fg transition-colors duration-200 hover:border-accent hover:text-accent"
             >
               Saltar

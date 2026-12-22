@@ -24,6 +24,9 @@ const RUIDO = 64; // lado del cubo de ruido de las nubes
 /** Las nubes se dibujan a media resolución y nunca con más píxeles que estos. */
 const ESCALA_NUBES = 0.5;
 const PIXELES_NUBES = 260_000;
+const PIXELES_NUBES_LIVIANA = 110_000;
+/** Un instante de cada etapa: Sistema Solar, Tierra y nubes. */
+const ENSAYO = [2.4, 4.6, 5.9] as const;
 
 const COLOR_PLANETA: readonly Vec3[] = [
   [0.42, 0.38, 0.35],
@@ -40,16 +43,46 @@ type Programa = { id: WebGLProgram; u: Record<string, WebGLUniformLocation> };
 type Puntos = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; total: number };
 type Formato = "color" | "gris";
 
+/** Lo que hace falta después de la galaxia. Las de celular son las mismas, más chicas. */
+const IMAGENES = [
+  ["cielo-360.webp", "color"],
+  ["tierra.webp", "color"],
+  ["nubes.webp", "gris"],
+  ["zona.webp", "color"],
+  ["luces.webp", "gris"],
+  ["zona-luces.webp", "gris"],
+] as const satisfies readonly (readonly [archivo: string, Formato])[];
+type Imagen = (typeof IMAGENES)[number][0];
+/** Las que dan la vuelta entera: el borde derecho sigue en el izquierdo. */
+const DAN_LA_VUELTA: ReadonlySet<Imagen> = new Set(["cielo-360.webp", "tierra.webp", "nubes.webp", "luces.webp"]);
+
 export interface Escena {
   /** Ya está todo cargado para hacer el viaje entero. */
   completa: () => boolean;
-  /** Compila y descarga lo que falta. Se puede llamar más de una vez. */
+  /** Compila y descarga lo que falta. Si falla, se puede volver a llamar. */
   preparar: () => Promise<void>;
-  /** Tamaño de la pantalla en px CSS y densidad a la que conviene dibujar. */
-  ajustar: (width: number, height: number, dpr: number) => void;
-  dibujar: (t: number, opts?: OpcionesCuadro) => void;
+  /**
+   * Tamaño de la pantalla en px CSS y densidad del canvas. `dprViaje` es la mayor
+   * con la que se va a dibujar el viaje.
+   */
+  ajustar: (width: number, height: number, dpr: number, dprViaje?: number) => void;
+  dibujar: (t: number, opts?: OpcionesDibujo) => void;
+  /** Si la placa ya terminó con el último dibujo. */
+  alDia: () => boolean;
   destruir: () => void;
 }
+export interface OpcionesDibujo extends OpcionesCuadro {
+  /**
+   * Densidad de este dibujo, si es menor que la del canvas. Se dibuja aparte y se
+   * estira: cambiar el tamaño del canvas en pleno viaje traba la página.
+   */
+  densidad?: number;
+}
+
+/** Deja rastro de lo que va pasando: se ve en las herramientas del navegador y con `?diagnostico`. */
+export const anotar = (que: string) => {
+  performance.mark(`viaje: ${que}`);
+};
 
 /** Deja respirar a la página. Con la pestaña de fondo no hay cuadros: sigue igual, por reloj. */
 const proximoCuadro = () =>
@@ -93,7 +126,8 @@ export async function crearEscena(
   });
   if (!ctx) throw new Error("Sin WebGL2");
   const gl = ctx;
-  const cantidad = opts.liviana ? 0.5 : 1;
+  const liviana = opts.liviana === true;
+  const cantidad = liviana ? 0.5 : 1;
   const paralelo = gl.getExtension("KHR_parallel_shader_compile");
   const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
   const texturas: WebGLTexture[] = [];
@@ -135,8 +169,23 @@ export async function crearEscena(
     return p;
   }
 
+  /**
+   * Hace cola: cada tarea arranca un cuadro después de que terminó la anterior.
+   * Todo junto (subir imágenes, compilar) deja la página dura.
+   */
+  let fila: Promise<unknown> = Promise.resolve();
+  function enFila<T>(tarea: () => T | Promise<T>): Promise<T> {
+    const turno = fila.then(proximoCuadro).then(tarea);
+    fila = turno.catch(() => {});
+    return turno;
+  }
+  /** Si la placa sabe compilar aparte, van todos a la vez; si no, de a uno. */
+  const compilar = (frag: string) =>
+    paralelo ? programa(VERT_PANTALLA, frag) : enFila(() => programa(VERT_PANTALLA, frag));
+
   async function imagen(archivo: string): Promise<ImageBitmap> {
-    const res = await fetch(`${base}${archivo}`, { signal: opts.signal });
+    const carpeta = liviana && archivo !== "cielo-360.webp" ? "celular/" : "";
+    const res = await fetch(`${base}${carpeta}${archivo}`, { signal: opts.signal });
     if (!res.ok) throw new Error(`${archivo}: ${res.status}`);
     return createImageBitmap(await res.blob(), {
       premultiplyAlpha: "none",
@@ -269,21 +318,17 @@ export async function crearEscena(
     pTierra: Programa;
     pNubes: Programa;
     pComponer: Programa;
-    cielo: WebGLTexture;
-    tierra: WebGLTexture;
-    luces: WebGLTexture;
-    nubes: WebGLTexture;
-    zona: WebGLTexture;
-    zonaLuces: WebGLTexture;
+    tex: Record<Imagen, WebGLTexture>;
     ruido: WebGLTexture;
     estrellas: Puntos;
   }
   let resto: Resto | null = null;
+  let ensayada = false;
   let preparando: Promise<void> | null = null;
 
   /** Cubo de ruido, rebanada por rebanada y repartido en varios cuadros. */
   async function crearRuido(): Promise<WebGLTexture> {
-    const p = await programa(VERT_PANTALLA, FRAG_RUIDO);
+    const p = await compilar(FRAG_RUIDO);
     const tex = gl.createTexture();
     texturas.push(tex);
     gl.bindTexture(gl.TEXTURE_3D, tex);
@@ -315,61 +360,62 @@ export async function crearEscena(
     return tex;
   }
 
+  /** Las descarga todas a la vez y sube cada una a la placa apenas llega. */
+  async function cargarImagenes(): Promise<Record<Imagen, WebGLTexture>> {
+    const pares = await Promise.all(
+      IMAGENES.map(async ([archivo, formato]) => {
+        const img = await imagen(archivo);
+        const tex = await enFila(() => textura(img, formato, DAN_LA_VUELTA.has(archivo)));
+        img.close();
+        return [archivo, tex] as const;
+      }),
+    );
+    anotar("imágenes listas");
+    return Object.fromEntries(pares) as Record<Imagen, WebGLTexture>;
+  }
+
   async function cargarResto(): Promise<void> {
-    const bajar = Promise.all([
-      imagen("cielo.webp"),
-      imagen("tierra.webp"),
-      imagen("luces.webp"),
-      imagen("nubes.webp"),
-      imagen("zona.webp"),
-      imagen("zona-luces.webp"),
+    const [tex, ruido, pSistema, pTierra, pNubes, pComponer] = await Promise.all([
+      cargarImagenes(),
+      crearRuido(),
+      compilar(FRAG_SISTEMA),
+      compilar(FRAG_TIERRA),
+      compilar(FRAG_NUBES),
+      compilar(FRAG_COMPONER),
     ]);
-    bajar.catch(() => {}); // si falla, el error sale por el await de abajo
-    const pSistema = await programa(VERT_PANTALLA, FRAG_SISTEMA);
-    const pTierra = await programa(VERT_PANTALLA, FRAG_TIERRA);
-    const pNubes = await programa(VERT_PANTALLA, FRAG_NUBES);
-    const pComponer = await programa(VERT_PANTALLA, FRAG_COMPONER);
-    const ruido = await crearRuido();
-    const imgs = await bajar;
-    const formatos: Formato[] = ["color", "color", "gris", "gris", "color", "gris"];
-    const t: WebGLTexture[] = [];
-    for (let i = 0; i < imgs.length; i++) {
-      // De a una por cuadro: subirlas todas juntas a la placa pega un tirón.
-      await proximoCuadro();
-      if (gl.isContextLost()) return;
-      t.push(textura(imgs[i], formatos[i], i >= 1 && i <= 3));
-      imgs[i].close();
+    anotar("efectos listos");
+    resto = { tex, ruido, pSistema, pTierra, pNubes, pComponer, estrellas: estrellasDelCielo() };
+    // La placa termina de armar cada efecto la primera vez que lo dibuja, y eso
+    // traba. Se dibuja una puntita de cada etapa ahora, y no en pleno viaje.
+    for (const t of ENSAYO) {
+      await enFila(() => {
+        const [antes, opts] = ultimo;
+        dibujar(t, { densidad: dprViaje, puntita: true });
+        dibujar(antes, opts);
+      });
     }
-    const [cielo, tierra, luces, nubes, zona, zonaLuces] = t;
-    resto = {
-      pSistema,
-      pTierra,
-      pNubes,
-      pComponer,
-      cielo,
-      tierra,
-      luces,
-      nubes,
-      zona,
-      zonaLuces,
-      ruido,
-      estrellas: estrellasDelCielo(),
-    };
+    ensayada = true;
+    anotar("todo listo");
   }
 
   // ── Tamaños ───────────────────────────────────────────────────────────
   let vista = { width: 1, height: 1 };
+  let dprCanvas = 1;
+  let dprViaje = 1;
+  /** De lo que se está dibujando ahora: densidad y tamaño en píxeles. */
   let densidad = 1;
-  let capa: { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number } | null = null;
+  let W = 1;
+  let H = 1;
 
-  function capaNubes() {
-    const area = canvas.width * canvas.height;
-    const k = Math.min(ESCALA_NUBES, Math.sqrt(PIXELES_NUBES / area));
-    const w = Math.max(2, Math.round(canvas.width * k));
-    const h = Math.max(2, Math.round(canvas.height * k));
-    if (capa && capa.w === w && capa.h === h) return capa;
-    const tex = capa?.tex ?? gl.createTexture();
-    const fb = capa?.fb ?? gl.createFramebuffer();
+  /**
+   * Una imagen aparte donde dibujar. Se reserva una sola vez, para el tamaño más
+   * grande; si se dibuja con menos resolución, se usa solo una parte.
+   */
+  type Hoja = { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
+  function hoja(antes: Hoja | null, w: number, h: number): Hoja {
+    if (antes && antes.w === w && antes.h === h) return antes;
+    const tex = antes?.tex ?? gl.createTexture();
+    const fb = antes?.fb ?? gl.createFramebuffer();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -377,8 +423,17 @@ export async function crearEscena(
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    capa = { fb, tex, w, h };
-    return capa;
+    return { fb, tex, w, h };
+  }
+  let lienzo: Hoja | null = null; // el viaje, antes de estirarlo al canvas
+  let capa: Hoja | null = null; // las nubes
+
+  const enPixeles = (dpr: number) =>
+    [Math.max(1, Math.round(vista.width * dpr)), Math.max(1, Math.round(vista.height * dpr))] as const;
+  function tamanoNubes(w: number, h: number) {
+    const tope = liviana ? PIXELES_NUBES_LIVIANA : PIXELES_NUBES;
+    const k = Math.min(ESCALA_NUBES, Math.sqrt(tope / (w * h)));
+    return [Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))] as const;
   }
 
   // ── Dibujo ────────────────────────────────────────────────────────────
@@ -404,7 +459,7 @@ export async function crearEscena(
     gl.useProgram(p.id);
     gl.uniform2f(p.u.uFov, c.fov[0], c.fov[1]);
     if (cam && p.u.uCam) ejes(p.u.uCam, cam);
-    if (p.u.uPx) gl.uniform1f(p.u.uPx, (2 * c.fov[1]) / canvas.height);
+    if (p.u.uPx) gl.uniform1f(p.u.uPx, (2 * c.fov[1]) / H);
     if (p.u.uOp) gl.uniform1f(p.u.uOp, op);
   }
   function enlazar(p: Programa, nombre: string, unidad: number, tex: WebGLTexture, tipo?: number) {
@@ -437,21 +492,35 @@ export async function crearEscena(
     if (lejos < 4) return true;
     const [x, y, z] = toCamera(cam, scale(eye, -1));
     if (z <= 0) return false;
-    const w = canvas.width;
-    const h = canvas.height;
-    const radio = ((1.4 / lejos) * h) / 2 / c.fov[1] + 8; // en píxeles, con lugar para el halo
-    const cx = (x / z / c.fov[0] + 1) * 0.5 * w;
-    const cy = (y / z / c.fov[1] + 1) * 0.5 * h;
+    const radio = ((1.4 / lejos) * H) / 2 / c.fov[1] + 8; // en píxeles, con lugar para el halo
+    const cx = (x / z / c.fov[0] + 1) * 0.5 * W;
+    const cy = (y / z / c.fov[1] + 1) * 0.5 * H;
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(Math.floor(cx - radio), Math.floor(cy - radio), Math.ceil(radio * 2), Math.ceil(radio * 2));
     return true;
   }
 
-  function dibujar(t: number, o: OpcionesCuadro = {}) {
+  let ultimo: [t: number, opts: OpcionesDibujo] = [0, {}];
+  let cuadros = 0;
+  let valla: WebGLSync | null = null;
+
+  /** `puntita`: dibuja solo una esquina mínima, para que la placa prepare los efectos. */
+  function dibujar(t: number, o: OpcionesDibujo & { puntita?: boolean } = {}) {
     if (gl.isContextLost()) return;
+    if (!o.puntita) ultimo = [t, o];
+    cuadros = (cuadros + 1) % 64;
     const c = cuadro(t, vista, o);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    densidad = Math.min(o.densidad ?? dprCanvas, dprCanvas);
+    const aparte = densidad < dprCanvas * 0.98;
+    [W, H] = aparte ? enPixeles(densidad) : [canvas.width, canvas.height];
+    if (aparte) lienzo = hoja(lienzo, ...enPixeles(Math.max(dprViaje, densidad)));
+    const destino = aparte && lienzo ? lienzo.fb : null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, destino);
+    gl.viewport(0, 0, W, H);
+    if (o.puntita) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, 0, 4, 4);
+    }
     // Mientras las nubes se abren, lo que no es nube queda transparente: atrás
     // está el mapa de verdad.
     const abierto = o.apertura != null;
@@ -472,7 +541,7 @@ export async function crearEscena(
       gl.uniform4fv(s.u.uPlaneta, datosPlanetas);
       gl.uniform2fv(s.u.uOrbita, datosOrbitas);
       gl.uniform3fv(s.u.uColor, coloresPlanetas);
-      enlazar(s, "uCielo", 0, resto.cielo);
+      enlazar(s, "uCielo", 0, resto.tex["cielo-360.webp"]);
       triangulo();
       dibujarPuntos(c, resto.estrellas, camCielo, [0, 0, 0], true, op * c.sistema.cielo * 1.15);
 
@@ -482,24 +551,30 @@ export async function crearEscena(
         usar(e, c, tierra.cam, op);
         vec3(e.u.uEye, tierra.eye);
         vec3(e.u.uSol, tierra.sol);
-        enlazar(e, "uTierra", 0, resto.tierra);
-        enlazar(e, "uLuces", 1, resto.luces);
-        enlazar(e, "uNubes", 2, resto.nubes);
-        enlazar(e, "uZona", 3, resto.zona);
-        enlazar(e, "uZonaLuces", 4, resto.zonaLuces);
+        enlazar(e, "uTierra", 0, resto.tex["tierra.webp"]);
+        enlazar(e, "uLuces", 1, resto.tex["luces.webp"]);
+        enlazar(e, "uNubes", 2, resto.tex["nubes.webp"]);
+        enlazar(e, "uZona", 3, resto.tex["zona.webp"]);
+        enlazar(e, "uZonaLuces", 4, resto.tex["zona-luces.webp"]);
         enlazar(e, "uRuido", 5, resto.ruido, gl.TEXTURE_3D);
         triangulo();
-        gl.disable(gl.SCISSOR_TEST);
+        if (!o.puntita) gl.disable(gl.SCISSOR_TEST);
       }
     }
 
     if (c.galaxia) {
-      const { op, expo, eye, cam } = c.galaxia;
+      const { op, expo, eye, cam, camFondo } = c.galaxia;
       gl.blendFunc(gl.ONE, gl.ONE);
-      dibujarPuntos(c, lejos, cam, [0, 0, 0], true, op);
+      dibujarPuntos(c, lejos, camFondo, [0, 0, 0], true, op);
       usar(pGalaxia, c, cam, op);
       vec3(pGalaxia.u.uEye, eye);
       gl.uniform1f(pGalaxia.u.uExpo, expo);
+      // De lejos alcanza con cinco muestras fijas. De cerca y de canto se verían
+      // como capas: van algunas más y corridas al azar, distinto en cada cuadro.
+      const cerca = clamp((t - 0.3) / 0.6, 0, 1);
+      gl.uniform1i(pGalaxia.u.uPasos, cerca === 0 ? 5 : liviana ? 7 : 9);
+      gl.uniform1f(pGalaxia.u.uAzar, cerca);
+      gl.uniform1f(pGalaxia.u.uCuadro, cuadros * 5.588238);
       enlazar(pGalaxia, "uGalaxia", 0, tGalaxia);
       triangulo();
       dibujarPuntos(c, disco, cam, eye, false, op);
@@ -507,10 +582,12 @@ export async function crearEscena(
 
     if (c.nubes && resto) {
       const n = c.nubes;
-      const k = capaNubes();
+      const [w, h] = tamanoNubes(W, H);
+      const [wMax, hMax] = tamanoNubes(...enPixeles(Math.max(dprViaje, densidad)));
+      capa = hoja(capa, Math.max(w, wMax), Math.max(h, hMax));
       const p = resto.pNubes;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, k.fb);
-      gl.viewport(0, 0, k.w, k.h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, capa.fb);
+      gl.viewport(0, 0, w, h);
       gl.disable(gl.BLEND);
       usar(p, c, null, n.op);
       gl.uniform1f(p.u.uTecho, n.techo);
@@ -519,31 +596,49 @@ export async function crearEscena(
       gl.uniform1f(p.u.uTapa, n.tapa);
       gl.uniform2f(p.u.uDeriva, n.deriva[0], n.deriva[1]);
       gl.uniform1f(p.u.uAnochecer, 0.14);
+      gl.uniform1f(p.u.uTranco, liviana ? 1.5 : 1);
       enlazar(p, "uRuido", 0, resto.ruido, gl.TEXTURE_3D);
       triangulo();
 
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, destino);
+      gl.viewport(0, 0, W, H);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(resto.pComponer.id);
-      enlazar(resto.pComponer, "uCapa", 0, k.tex);
+      gl.uniform2f(resto.pComponer.u.uTam, w, h);
+      enlazar(resto.pComponer, "uCapa", 0, capa.tex);
       triangulo();
+    }
+    if (o.puntita) gl.disable(gl.SCISSOR_TEST);
+    if (destino) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, destino);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      gl.blitFramebuffer(0, 0, W, H, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    if (!o.puntita) {
+      gl.deleteSync(valla);
+      valla = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     }
   }
 
   return {
-    completa: () => resto !== null,
-    preparar: () => (preparando ??= cargarResto()),
-    ajustar(width, height, dpr) {
+    completa: () => ensayada,
+    preparar: () =>
+      (preparando ??= cargarResto().catch((e) => {
+        preparando = null;
+        throw e;
+      })),
+    ajustar(width, height, dpr, viaje = dpr) {
       vista = { width, height };
-      densidad = dpr;
-      const w = Math.max(1, Math.round(width * dpr));
-      const h = Math.max(1, Math.round(height * dpr));
+      dprCanvas = dpr;
+      dprViaje = viaje;
+      const [w, h] = enPixeles(dpr);
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
     },
     dibujar,
+    alDia: () => !valla || gl.getSyncParameter(valla, gl.SYNC_STATUS) === gl.SIGNALED,
     destruir() {
       for (const t of texturas) gl.deleteTexture(t);
       for (const p of programas) gl.deleteProgram(p.id);
@@ -551,9 +646,10 @@ export async function crearEscena(
         gl.deleteBuffer(g.buf);
         gl.deleteVertexArray(g.vao);
       }
-      if (capa) {
-        gl.deleteFramebuffer(capa.fb);
-        gl.deleteTexture(capa.tex);
+      for (const h of [capa, lienzo]) {
+        if (!h) continue;
+        gl.deleteFramebuffer(h.fb);
+        gl.deleteTexture(h.tex);
       }
       gl.deleteVertexArray(vacio);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
