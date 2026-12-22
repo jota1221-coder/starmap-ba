@@ -31,7 +31,7 @@ export default function HeroBackdrop() {
   return (
     <>
       <picture className="viaje-lienzo -z-[12]">
-        <source media="(max-aspect-ratio: 3/4)" srcSet="/viaje/portada-vertical.webp" />
+        <source media="(max-aspect-ratio: 3/4)" srcSet="/viaje/portada-vertical-2.webp" />
         <img
           src="/viaje/portada.webp"
           alt=""
