@@ -26,6 +26,10 @@
 
 html {
   scroll-behavior: smooth;
+  /* El sitio es siempre oscuro: que también lo sean las barras y los controles
+     que dibuja el navegador. */
+  color-scheme: dark;
+  scrollbar-color: var(--color-fg-faint) var(--color-ink);
 }
 
 body {
@@ -189,6 +193,10 @@ html[data-viaje] .viaje-sale {
 }
 html[data-viaje] .viaje-velo {
   opacity: 0;
+}
+/* Agrandado, el contenido se sale de la pantalla: sin esto aparece una barra. */
+html[data-viaje] {
+  overflow-x: hidden;
 }
 html:is([data-viaje="encima"], [data-viaje="abre"]) {
   overflow: hidden;
