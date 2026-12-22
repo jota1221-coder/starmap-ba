@@ -26,12 +26,14 @@ const FEATURES = [
 export default function Home() {
   return (
     <div className="relative">
-      {/* Fondo del hero: foto ESO con parallax + glow + viñeta */}
+      {/* Fondo: la Vía Láctea. Los bloques con `viaje-sale` son los que se van
+          cuando arranca el viaje al mapa (components/Viaje.tsx). */}
       <HeroBackdrop />
 
-      {/* Primera pantalla: el hero ocupa el viewport completo y queda centrado.
-          Todo lo demás (mapa, features, footer) cae debajo del fold. */}
-      <section className="relative z-10 flex min-h-dvh flex-col">
+      {/* Primera pantalla: el hero ocupa el viewport completo, con el título
+          abajo a la izquierda para que la galaxia se vea entera. Todo lo demás
+          (mapa, features, footer) cae debajo del fold. */}
+      <section className="viaje-sale relative z-10 flex min-h-dvh flex-col">
         {/* Header */}
         <header className="flex items-center justify-between px-5 py-5 sm:px-8">
           <Wordmark className="text-base" />
@@ -48,14 +50,17 @@ export default function Home() {
         </header>
 
         {/* Hero */}
-        <main className="flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
+        <main className="flex flex-1 flex-col items-start justify-end px-5 pb-20 sm:px-8 sm:pb-24 [@media(max-height:480px)]:pb-8">
           <h1
-            className="animate-rise text-5xl font-semibold leading-[0.95] tracking-tight text-balance [animation-delay:160ms] sm:text-7xl"
+            className="animate-rise text-[clamp(2.2rem,min(11.2vw,15vh),4.5rem)] font-semibold leading-[0.95] tracking-tight text-balance [animation-delay:160ms] [text-shadow:0_0_26px_var(--color-ink)]"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Encontrá el cielo
             <br />
-            <span className="text-fg-muted">más oscuro cerca tuyo</span>
+            <span className="text-fg-muted">
+              más oscuro <br className="[@media(max-height:480px)]:hidden" />
+              cerca tuyo
+            </span>
           </h1>
 
           <p className="animate-rise mt-6 max-w-xl text-lg leading-relaxed text-fg-muted text-balance [animation-delay:280ms]">
@@ -98,7 +103,7 @@ export default function Home() {
       {/* Showcase del producto: mapa real de BA con los puntos */}
       <section
         id="el-mapa"
-        className="relative z-10 mx-auto w-full max-w-5xl scroll-mt-10 px-6 pb-24 pt-4"
+        className="viaje-sale relative z-10 mx-auto w-full max-w-5xl scroll-mt-10 px-6 pb-24 pt-4"
       >
         <div className="grid items-center gap-10 sm:grid-cols-2 sm:gap-14">
           <FadeIn from="left">
@@ -142,7 +147,7 @@ export default function Home() {
       </section>
 
       {/* Features — columnas abiertas, sin cajas, solo aire */}
-      <section className="relative z-10 mx-auto grid w-full max-w-5xl gap-10 px-6 pb-24 sm:grid-cols-3 sm:gap-12">
+      <section className="viaje-sale relative z-10 mx-auto grid w-full max-w-5xl gap-10 px-6 pb-24 sm:grid-cols-3 sm:gap-12">
         {FEATURES.map((f, i) => (
           <FadeIn key={f.title} delay={i * 0.12}>
             <span className="tnum text-sm font-medium text-accent">
@@ -159,7 +164,7 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-      <footer className="relative z-10 border-t border-white/5 px-6 py-6 text-center text-xs text-fg-faint">
+      <footer className="viaje-sale relative z-10 border-t border-white/5 px-6 py-6 text-center text-xs text-fg-faint">
         <p className="mb-3">
           <Link
             href="/data-science"
@@ -185,17 +190,26 @@ export default function Home() {
           </a>{" "}
           · Datos: Open-Meteo, NASA VIIRS, astronomy-engine
         </p>
-        <p className="mt-1.5 text-fg-faint/70">
-          Foto:{" "}
+        <p className="mt-1.5">
+          Imágenes adaptadas:{" "}
           <a
-            href="https://commons.wikimedia.org/wiki/File:Beneath_the_Milky_Way.jpg"
+            href="https://www.eso.org/public/images/eso1339g/"
             className="hover:text-fg-muted"
             target="_blank"
             rel="noopener noreferrer"
           >
-            ESO/L. Calçada
+            NASA/JPL-Caltech/ESO/R. Hurt
           </a>{" "}
-          · CC BY 4.0
+          y{" "}
+          <a
+            href="https://www.eso.org/public/images/eso0932a/"
+            className="hover:text-fg-muted"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ESO/S. Brunier
+          </a>{" "}
+          (CC BY 4.0). Tierra: NASA.
         </p>
       </footer>
     </div>

@@ -8,6 +8,7 @@ const spaceGrotesk = Space_Grotesk({
 });
 import { SITE_URL, jsonLdScript } from "@/lib/site";
 import MotionProvider from "@/components/MotionProvider";
+import ViajeProvider from "@/components/Viaje";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -66,7 +67,9 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLdScript(WEBSITE_JSON_LD) }}
         />
-        <MotionProvider>{children}</MotionProvider>
+        <MotionProvider>
+          <ViajeProvider>{children}</ViajeProvider>
+        </MotionProvider>
       </body>
     </html>
   );

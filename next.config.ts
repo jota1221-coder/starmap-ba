@@ -79,6 +79,7 @@ const nextConfig: NextConfig = {
       },
       { source: "/mapa/:path+", headers: staticAssetHeaders },
       { source: "/data-science/:path+", headers: staticAssetHeaders },
+      { source: "/viaje/:path+", headers: staticAssetHeaders },
     ];
   },
 };

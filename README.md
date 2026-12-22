@@ -95,4 +95,4 @@ I'm **Joaquín Rao**, a data analyst in the making, building data-driven product
 
 ## Credits & data sources
 
-Weather: [Open-Meteo](https://open-meteo.com) · Light pollution: NASA/NOAA VIIRS · Astronomy: [astronomy-engine](https://github.com/cosinekitty/astronomy) · Basemap: [Sentinel-2 cloudless](https://s2maps.eu) by EOX (modified Copernicus Sentinel data) · Province silhouette: IGN Argentina · Hero photo: [ESO / L. Calçada](https://commons.wikimedia.org/wiki/File:Beneath_the_Milky_Way.jpg) (CC BY 4.0)
+Weather: [Open-Meteo](https://open-meteo.com) · Light pollution: NASA/NOAA VIIRS · Astronomy: [astronomy-engine](https://github.com/cosinekitty/astronomy) · Basemap: [Sentinel-2 cloudless](https://s2maps.eu) by EOX (modified Copernicus Sentinel data) · Province silhouette: IGN Argentina · Landing imagery (adapted): Milky Way by [NASA/JPL-Caltech/ESO/R. Hurt](https://www.eso.org/public/images/eso1339g/) and [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/) (CC BY 4.0), Earth by NASA · Star charts: [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3)

@@ -11,6 +11,7 @@ import { SCORE_BANDS, ratingFor } from "@/lib/score";
 import type { NocheElegida } from "@/lib/noches";
 import { BA_PROVINCE_RING } from "@/lib/ba-province";
 import { haversineKm } from "@/lib/distance";
+import { BA_CENTER, INITIAL_ZOOM, TILES_SATELITE, avisarMapaListo } from "@/lib/mapa-inicial";
 import { TIPO_LABEL, ACCESO_LABEL } from "@/lib/labels";
 import { CATEGORIA_COLOR, CATEGORIA_LABEL, ACCENT_CYAN, ACCENT_ERROR } from "@/lib/theme";
 import Stars from "@/components/Stars";
@@ -58,8 +59,6 @@ const borderStyle: PathOptions = {
   weight: 1.5,
 };
 
-const BA_CENTER: [number, number] = [-36.2, -59.5];
-const INITIAL_ZOOM = 6;
 const POINT_ZOOM = 12;
 
 // Caja de paneo: la provincia + un margen de contexto (Uruguay, costa, vecinas).
@@ -220,9 +219,10 @@ export default function LeafletMap({
                 real hasta z14. URL WMTS: .../g/{z}/{y}/{x} (TileRow antes que Col). */}
             <TileLayer
               attribution='Sentinel-2 cloudless 2024 by <a href="https://s2maps.eu">EOX</a> (Modified Copernicus Sentinel data)'
-              url="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"
+              url={TILES_SATELITE}
               className="sat-nocturnal"
               maxNativeZoom={14}
+              eventHandlers={{ load: avisarMapaListo }}
             />
             {/* Rutas (Ruta 2, Ruta 3, autopistas…) — blancas sobre satélite */}
             <TileLayer
