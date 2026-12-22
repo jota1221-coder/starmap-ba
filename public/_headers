@@ -1,0 +1,11 @@
+# Caché de los archivos estáticos en Cloudflare. Los sirve directo, sin pasar por
+# Next, así que ahí no corre `headers()` de next.config.ts (que queda para Vercel).
+# https://opennext.js.org/cloudflare/caching#static-assets-caching
+/_next/static/*
+  Cache-Control: public,max-age=31536000,immutable
+/viaje/*
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+/mapa/*
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+/data-science/*
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
