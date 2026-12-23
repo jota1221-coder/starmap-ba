@@ -2,9 +2,6 @@ import type { MetadataRoute } from "next";
 import { getMapPoints } from "@/lib/points";
 import { SITE_URL } from "@/lib/site";
 
-// Los puntos cambian poco; alineado con el revalidate de /mapa.
-export const revalidate = 3600;
-
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const points = await getMapPoints();
 

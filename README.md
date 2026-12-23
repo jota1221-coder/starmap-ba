@@ -61,7 +61,7 @@ It's multiplicative on purpose: if it's fully overcast, it doesn't matter how da
 
 ## A few engineering decisions
 
-- **Each route is rendered to match its data:** a static landing page, the map on ISR, and dynamic per-spot pages so conditions are always fresh — all server-rendered for SEO.
+- **Each route is rendered to match its data:** a static landing page, the map from a cached list of spots that refreshes in the background, and dynamic per-spot pages so conditions are always fresh — all server-rendered for SEO.
 - **Serverless Postgres (Neon) through Prisma,** with separate dev and prod database branches, so it handles bursts of traffic without me babysitting connections.
 - **The basemap was a real choice:** the default imagery had blank tiles over rural Buenos Aires, so I switched to Sentinel-2 cloudless, clipped to the actual province silhouette from IGN.
 - **Hardened for a public launch:** rate limiting, link-detection moderation on reviews, HTTP security headers, and fail-fast environment validation.

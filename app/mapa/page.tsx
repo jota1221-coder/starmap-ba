@@ -13,9 +13,6 @@ export const metadata = {
   ...ogFor(TITLE, DESCRIPTION, "/mapa"),
 };
 
-// Los puntos cambian poco; revalidar cada hora es más que suficiente.
-export const revalidate = 3600;
-
 export default async function MapaPage() {
   const points = await getMapPoints();
 

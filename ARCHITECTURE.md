@@ -95,7 +95,7 @@ Separación en capas con dependencias unidireccionales (presentación → servic
 ```
 app/                        # Capa de presentación (Next.js)
   page.tsx                  #   landing (estática)
-  mapa/page.tsx             #   mapa (ISR, lee del service layer)
+  mapa/page.tsx             #   mapa (lista de lugares guardada, lee del service layer)
   punto/[slug]/page.tsx     #   guía (dinámica, condiciones en vivo)
   api/                      #   API HTTP (route handlers)
     points/route.ts
@@ -309,7 +309,7 @@ enum ModerationStatus { PENDING APPROVED REJECTED }
 | **(futuro) Redis** | sesiones calientes, agregados | variable | a definir |
 
 ### Reglas
-- **Puntos** (`/api/points`, `/mapa`): cambian rarísimo → ISR/`s-maxage` largo (1h) + `revalidateTag('points')` al editar.
+- **Puntos** (`/api/points`, `/mapa`): cambian rarísimo → lista guardada 5 min con `unstable_cache` (`lib/points.ts`); al vencer se sirve la vieja y se renueva por atrás.
 - **Condiciones** (clima+score): el clima se revalida cada 30 min (granularidad de Open-Meteo); el score se recalcula barato.
 - **astronomy-engine**: no se cachea — recomputar es más barato que cachear.
 - **Invalidación**: tags por entidad (`point:{slug}`) → al recibir una reseña, `revalidateTag` solo ese punto.
