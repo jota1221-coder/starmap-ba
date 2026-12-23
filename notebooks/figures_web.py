@@ -36,14 +36,10 @@ plt.rcParams.update({
 pts = json.loads((HERE.parent / "data" / "seed-points.json").read_text("utf-8"))["puntos"]
 df = pd.DataFrame(pts)
 
-# Los 8 puntos agregados en v6 tomaron su Bortle DEL satélite (radiancia VIIRS),
-# así que NO entran en la validación (sería circular). La validación es solo
-# sobre los 13 originales, con Bortle asignado a mano de forma independiente.
-NUEVOS = {
-    "observatorio-parque-centenario", "observatorio-la-plata",
-    "observatorio-mercedes", "domselaar-san-vicente", "francisco-berra-monte",
-    "sur-general-belgrano", "la-luisa-capitan-sarmiento", "noroeste-chivilcoy",
-}
+# La validación usa solo los 13 puntos originales (los primeros del seed), con
+# Bortle asignado a mano. Los que vinieron después lo tomaron de ESTE ráster:
+# compararlos contra él sería circular.
+ORIGINALES = 13
 with rasterio.open(HERE / "data" / "viirs_ba_2024.tif") as ds:
     arr = ds.read(1).astype("float64")
     b = ds.bounds
@@ -81,21 +77,23 @@ fig.tight_layout()
 fig.savefig(OUT / "heatmap.png", dpi=130)
 plt.close(fig)
 
-# Fig 2 — validación (solo los 13 originales: Bortle a mano e independiente)
-val = df[~df["slug"].isin(NUEVOS)]
+# Fig 2 — validación (solo los originales)
+val = df.iloc[:ORIGINALES]
+rho = val.bortle.rank().corr(val.rad_3km.rank())  # Pearson sobre rangos = Spearman
 fig, ax = plt.subplots(figsize=(7.5, 5))
 rng = np.random.default_rng(7)
-ax.scatter(val.bortle + rng.uniform(-0.12, 0.12, len(val)), val.rad_3km,
+x = val.bortle + rng.uniform(-0.12, 0.12, len(val))
+ax.scatter(x, val.rad_3km,
            s=70, color=ACCENT, edgecolor="#1a1d26", zorder=3)
 med = val.groupby("bortle")["rad_3km"].median()
 ax.plot(med.index, med.values, "--", color=CYAN, label="mediana por clase")
 out = val.loc[val.rad_3km.idxmax()]
-ax.annotate(f"{out.partido} (B{out.bortle})", (out.bortle, out.rad_3km),
+ax.annotate(f"{out.partido} (B{out.bortle})", (x[out.name], out.rad_3km),
             textcoords="offset points", xytext=(10, -4), fontsize=8, color="#ff9b9b")
 ax.set_yscale("symlog", linthresh=0.1)
 ax.set_xticks([2, 3, 4, 5])
 ax.set(xlabel="Bortle asignado a mano", ylabel="Radiancia VIIRS 3 km (symlog)",
-       title=f"Validación sobre los {len(val)} puntos rankeados a mano (Spearman +0.76)")
+       title=f"Validación sobre los {len(val)} puntos rankeados a mano (Spearman {rho:+.2f})")
 style_legend(ax)
 ax.grid(True, alpha=0.25)
 fig.tight_layout()

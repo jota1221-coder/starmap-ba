@@ -1,9 +1,15 @@
 import Link from "next/link";
-import Image from "next/image";
+import Image, { type StaticImageData } from "next/image";
 import Wordmark from "@/components/Wordmark";
 import FadeIn from "@/components/FadeIn";
 import BeforeAfterSlider from "@/components/BeforeAfterSlider";
 import { ogFor, SITE_URL, jsonLdScript } from "@/lib/site";
+// Importadas y no por ruta: así el archivo publicado cambia de nombre cuando cambia
+// el gráfico, y la caché no deja uno viejo al lado de números nuevos.
+import distribucion from "@/public/data-science/distribucion.png";
+import heatmap from "@/public/data-science/heatmap.png";
+import tendencia from "@/public/data-science/tendencia.png";
+import validacion from "@/public/data-science/validacion.png";
 
 const TITLE = "Data Science — Validando los cielos con datos satelitales";
 const DESCRIPTION =
@@ -35,15 +41,11 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
 function Figure({
   src,
   alt,
-  width,
-  height,
   caption,
   narrow = false,
 }: {
-  src: string;
+  src: StaticImageData;
   alt: string;
-  width: number;
-  height: number;
   caption: string;
   narrow?: boolean;
 }) {
@@ -53,8 +55,6 @@ function Figure({
         <Image
           src={src}
           alt={alt}
-          width={width}
-          height={height}
           sizes={narrow ? "(max-width: 640px) 100vw, 512px" : "(max-width: 768px) 100vw, 688px"}
           className="h-auto w-full"
         />
@@ -87,7 +87,7 @@ export default function DataSciencePage() {
         <div className="mx-auto flex max-w-3xl items-center justify-between">
           <Link
             href="/"
-            className="text-sm text-fg-muted transition-colors duration-200 hover:text-fg"
+            className="-my-3 py-3 text-sm text-fg-muted transition-colors duration-200 hover:text-fg"
           >
             ← StarMap BA
           </Link>
@@ -102,15 +102,17 @@ export default function DataSciencePage() {
             <Eyebrow>Data Science</Eyebrow>
             <h1
               className="mt-3 text-4xl font-semibold leading-[1.05] tracking-tight text-balance sm:text-5xl"
-              style={{ fontFamily: "var(--font-display)" }}
             >
               Validando los cielos con datos satelitales
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-fg-muted">
               StarMap BA rankea lugares para ver estrellas según la oscuridad del
               cielo (escala <strong className="text-fg">Bortle</strong>). Esos
-              valores los asigné a mano con una grilla gruesa. La pregunta de este
-              análisis: <strong className="text-fg">¿el satélite me da la razón?</strong>{" "}
+              valores los asigné a mano con una grilla gruesa, de unos 5.5 km. La
+              pregunta de este análisis:{" "}
+              <strong className="text-fg">
+                ¿se sostienen con diez veces más detalle?
+              </strong>{" "}
               Tomé el producto VIIRS de luz nocturna de la NASA/NOAA (463 m) y lo
               contrasté con mis puntos de observación.
             </p>
@@ -118,15 +120,12 @@ export default function DataSciencePage() {
             {/* Stats */}
             <div className="mt-8 grid grid-cols-1 gap-6 border-y border-white/5 py-6 sm:grid-cols-3 sm:gap-4">
               {[
-                ["+0.76", "correlación Bortle ↔ satélite (Spearman)"],
-                ["94.5%", "de la Provincia bajo el umbral de detección"],
+                ["+0.76", "correlación Bortle ↔ satélite (Spearman, 13 puntos)"],
+                ["91.7%", "de la Provincia casi sin luz (menos de 0.5 nW/cm²/sr)"],
                 ["22", "puntos en el mapa (escapadas + observatorios)"],
               ].map(([n, label]) => (
                 <div key={n}>
-                  <p
-                    className="text-2xl font-semibold text-accent sm:text-3xl"
-                    style={{ fontFamily: "var(--font-display)" }}
-                  >
+                  <p className="tnum text-2xl font-semibold text-accent sm:text-3xl">
                     {n}
                   </p>
                   <p className="mt-1 text-xs leading-snug text-fg-muted">{label}</p>
@@ -146,17 +145,17 @@ export default function DataSciencePage() {
               </h2>
             </div>
             <Figure
-              src="/data-science/heatmap.png"
+              src={heatmap}
               alt="Mapa de contaminación lumínica VIIRS de la Provincia de Buenos Aires, con los 22 puntos de observación"
-              width={975}
-              height={1105}
               narrow
               caption="Radiancia VIIRS 2024 recortada a la Provincia (escala log). En cyan, los 22 puntos de StarMap BA. El AMBA concentra casi toda la luz; el resto del territorio es mayormente oscuro."
             />
             <p className="text-sm leading-relaxed text-fg-muted">
-              El <strong className="text-fg">94.5%</strong> de la Provincia está por
-              debajo del umbral de detección del satélite: hay muchísimo cielo oscuro
-              accesible. Los puntos caen, justamente, en esos mínimos de luz.
+              El <strong className="text-fg">91.7%</strong> de la Provincia casi no
+              emite luz: menos de 0.5 nW/cm²/sr vistos desde el satélite, el umbral que
+              uso en toda la página. Ahí están 15 de las 18 escapadas del mapa. Eso solo
+              no asegura un cielo oscuro, porque el resplandor de una ciudad se ve desde
+              decenas de kilómetros.
             </p>
           </section>
         </FadeIn>
@@ -171,28 +170,28 @@ export default function DataSciencePage() {
               </h2>
             </div>
             <Figure
-              src="/data-science/validacion.png"
+              src={validacion}
               alt="Gráfico de radiancia satelital contra el Bortle asignado a mano, mostrando correlación positiva"
-              width={975}
-              height={650}
               caption="Radiancia satelital (promedio en 3 km) según el Bortle asignado a mano, en los 13 puntos originales. La mediana por clase sube de forma monótona: más Bortle, más luz."
             />
             <div className="space-y-3 text-sm leading-relaxed text-fg-muted">
               <p>
                 Validé sobre los <strong className="text-fg">13 puntos originales</strong>,
-                que rankeé a mano de forma independiente. (Los otros 8 del mapa nacieron
-                después, usando el satélite, así que no entran acá: validarlos contra el
+                los que rankeé a mano. (Los otros 9 del mapa vinieron después y tomaron su
+                Bortle de este mismo satélite, así que no entran acá: validarlos contra el
                 mismo dato sería trampa.)
               </p>
               <p>
                 La relación es fuerte y monótona:{" "}
-                <strong className="text-fg">Spearman +0.76</strong>. Los puntos Bortle
-                2 y 3 dan radiancia ≈ 0 — el satélite confirma que son cielos oscuros.
+                <strong className="text-fg">Spearman +0.76</strong> (n = 13, p &lt; 0.005).
+                Con tan pocos puntos el margen es ancho: el intervalo de confianza del 95%
+                va de 0.41 a 0.94. La relación existe, pero su fuerza exacta no la puedo
+                asegurar.
               </p>
               <p>
                 Un detalle clave: el píxel <em>exacto</em> casi no correlaciona (+0.32),
                 pero el entorno de 3 km sí (+0.76). Esto{" "}
-                <strong className="text-fg">valida la metodología</strong>: las
+                <strong className="text-fg">respalda la metodología</strong>: las
                 coordenadas apuntan adrede a la celda oscura, y el entorno captura el
                 resplandor del pueblo cercano (que es lo que define el Bortle del lugar).
               </p>
@@ -202,11 +201,17 @@ export default function DataSciencePage() {
                 2 km del pueblo. El dato sugiere revisarlo.
               </p>
               <p>
+                <strong className="text-fg">Lo que esto no prueba:</strong> la grilla con
+                la que asigné los Bortle también se calcula con datos VIIRS. Mis ratings se
+                sostienen con más resolución, pero todavía no los comparé con una medición
+                independiente. Para eso hacen falta lecturas desde el suelo (SQM).
+              </p>
+              <p>
                 <a
                   href={NOTEBOOK_3_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm font-medium text-accent transition-colors duration-200 hover:text-accent-soft"
+                  className="inline-block py-1 text-sm font-medium text-accent transition-colors duration-200 hover:text-accent-soft"
                 >
                   Ver el modelo radiancia → Bortle en GitHub →
                 </a>
@@ -227,9 +232,9 @@ export default function DataSciencePage() {
             <ol className="space-y-3 text-sm leading-relaxed text-fg-muted">
               {[
                 ["Dato", "VIIRS VNL v2.2 anual 2024 (median_masked) de EOG/NOAA — dominio público, ~500 m de resolución."],
-                ["Recorte", "Del archivo global (312 MB) a la Provincia, con el polígono oficial del IGN — el mismo límite que usa el mapa de la app."],
+                ["Recorte", "Del archivo global (312 MB) a la Provincia, con el polígono oficial del IGN, el mismo límite que usa el mapa de la app. Los porcentajes son sobre la superficie de adentro."],
                 ["Muestreo", "Radiancia en cada punto: el píxel exacto y el promedio en un radio de 3 km."],
-                ["Validación", "Correlación de Spearman (sobre rangos) — porque el Bortle es ordinal y la radiancia está muy sesgada."],
+                ["Validación", "Correlación de Spearman (sobre rangos), porque el Bortle es ordinal y la radiancia está muy sesgada. El p-valor sale de permutaciones; el intervalo, de bootstrap."],
               ].map(([k, v]) => (
                 <li key={k} className="flex gap-3">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
@@ -240,10 +245,8 @@ export default function DataSciencePage() {
               ))}
             </ol>
             <Figure
-              src="/data-science/distribucion.png"
+              src={distribucion}
               alt="Histograma de la distribución de radiancia en Buenos Aires"
-              width={975}
-              height={585}
               caption="Distribución de radiancia (log) de los píxeles con luz. Es bimodal: un pico grande de luz baja (pueblos y rutas) y una joroba de luz alta (el AMBA)."
             />
           </section>
@@ -295,39 +298,36 @@ export default function DataSciencePage() {
             </div>
 
             <Figure
-              src="/data-science/tendencia.png"
-              alt="Porcentaje de la Provincia con cielo oscuro por año, con proyección a 2035"
-              width={975}
-              height={598}
-              caption="El porcentaje de la Provincia con cielo oscuro, año a año (VIIRS) y proyectado a 2035 estirando esa tendencia."
+              src={tendencia}
+              alt="Porcentaje de la Provincia que casi no emite luz, por año, con proyección a 2035"
+              caption="El porcentaje de la Provincia que casi no emite luz (menos de 0.5 nW/cm²/sr), año a año y proyectado a 2035 estirando esa tendencia. El eje no arranca en cero."
             />
 
             <p className="text-sm leading-relaxed text-fg-muted">
-              El cielo oscuro se achicó de <strong className="text-fg">97.2%</strong>{" "}
-              (2012) a <strong className="text-fg">95.2%</strong> (2024), y la
-              huella iluminada creció <strong className="text-fg">+22%</strong> en
-              12 años. Si la inercia se mantiene, la proyección da{" "}
-              <strong className="text-fg">94.6%</strong> para 2035.
+              El territorio casi sin luz se achicó de{" "}
+              <strong className="text-fg">95.1%</strong> (2012) a{" "}
+              <strong className="text-fg">91.7%</strong> (2024). Visto al revés, lo
+              iluminado pasó de 4.9% a 8.3% de la Provincia. Si la inercia se mantiene, la
+              proyección da <strong className="text-fg">90.7%</strong> para 2035.
             </p>
 
             <div className="space-y-3 text-sm leading-relaxed text-fg-muted">
               <p>
                 <strong className="text-fg">La buena noticia para el observador:</strong>{" "}
-                las escapadas de cielo oscuro están lejos de ese avance. Las más
-                oscuras se proyectan <strong className="text-fg">estables</strong> —
-                seguirán siendo Bortle 2-3 en 2035.
+                las 15 escapadas que hoy están en zonas casi sin luz{" "}
+                <strong className="text-fg">seguirían ahí en 2035</strong>.
               </p>
               <p className="text-xs text-fg-faint">
                 Es una proyección de tendencia, no un pronóstico exacto: extrapolar
                 10 años es incierto, y la serie mezcla VNL v2.1 (2012-2020) con v2.2
-                (2024).
+                (2024), así que parte del salto puede ser de calibración.
               </p>
               <p>
                 <a
                   href={NOTEBOOK_2_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm font-medium text-accent transition-colors duration-200 hover:text-accent-soft"
+                  className="inline-block py-1 text-sm font-medium text-accent transition-colors duration-200 hover:text-accent-soft"
                 >
                   Ver el notebook del pronóstico en GitHub →
                 </a>
@@ -365,19 +365,25 @@ export default function DataSciencePage() {
               <ul className="mt-3 space-y-2 text-sm leading-relaxed text-fg-muted">
                 <li className="flex gap-2.5">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-                  Las <strong className="text-fg">nubes bajas</strong> penalizan
-                  ~3× más que las altas: tapan más para observar.
+                  <span>
+                    Las <strong className="text-fg">nubes bajas</strong> penalizan
+                    ~3× más que las altas: tapan más para observar.
+                  </span>
                 </li>
                 <li className="flex gap-2.5">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-                  La <strong className="text-fg">Luna</strong> resta según fase,
-                  altura y lugar: un modelo de brillo del cielo (Krisciunas y
-                  Schaefer, 1991) estima cuánto aclara cada cielo.
+                  <span>
+                    La <strong className="text-fg">Luna</strong> resta según fase,
+                    altura y lugar: un modelo de brillo del cielo (Krisciunas y
+                    Schaefer, 1991) estima cuánto aclara cada cielo.
+                  </span>
                 </li>
                 <li className="flex gap-2.5">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-                  El <strong className="text-fg">Bortle</strong> del lugar pone el
-                  piso: el mejor pronóstico no salva a un cielo urbano.
+                  <span>
+                    El <strong className="text-fg">Bortle</strong> del lugar pone el
+                    piso: el mejor pronóstico no salva a un cielo urbano.
+                  </span>
                 </li>
               </ul>
             </div>
@@ -404,19 +410,26 @@ export default function DataSciencePage() {
             <ul className="space-y-2.5 text-sm leading-relaxed text-fg-muted">
               <li className="flex gap-2.5">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-accent" />
-                Los ratings de Bortle de StarMap BA quedan validados por un producto
-                satelital independiente y de mayor resolución.
+                <span>
+                  Los ratings de Bortle de StarMap BA se sostienen con un producto satelital
+                  diez veces más fino. Falta compararlos con mediciones desde el suelo.
+                </span>
               </li>
               <li className="flex gap-2.5">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-accent" />
-                La metodología de &ldquo;apuntar a la celda oscura accesible&rdquo; se
-                sostiene con el dato.
+                <span>
+                  La metodología de &ldquo;apuntar a la celda oscura accesible&rdquo; se
+                  sostiene con el dato.
+                </span>
               </li>
               <li className="flex gap-2.5">
                 <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-accent" />
-                De esa validación nacieron <strong className="text-fg">8 puntos nuevos</strong>{" "}
-                (rateados con el satélite) y una <strong className="text-fg">proyección a 2035</strong>:
-                el cielo oscuro se achica, pero las escapadas lejanas seguirán oscuras.
+                <span>
+                  Con el mismo satélite sumé <strong className="text-fg">9 puntos nuevos</strong>{" "}
+                  (uno lo sugirió la comunidad) y una{" "}
+                  <strong className="text-fg">proyección a 2035</strong>: el territorio oscuro se
+                  achica, pero las 15 escapadas que hoy están en zonas casi sin luz seguirían ahí.
+                </span>
               </li>
             </ul>
           </section>

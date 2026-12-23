@@ -43,7 +43,9 @@ It maps **22 real, car-accessible observation spots** across Buenos Aires Provin
 
 ## The part I'm proudest of: turning a hunch into a measurement
 
-I started by rating each spot's darkness by hand, on a coarse grid. That bothered me — it was basically an opinion. So I validated it against an independent source: I processed **NASA/NOAA VIIRS** satellite light-pollution data for the whole province and compared it to my own ratings. They held up, with a **Spearman correlation of +0.76**. Interestingly, the *exact pixel* correlates weakly (+0.32) but the surrounding ~3 km correlates strongly — which is exactly the point, because you drive to the dark cell, you don't stand on a single coordinate.
+I started by rating each spot's darkness by hand, on a coarse grid. That bothered me — it was basically an opinion. So I put it to the test: I processed **NASA/NOAA VIIRS** satellite light-pollution data for the whole province, about ten times finer than that grid, and compared it to my 13 original ratings. They held up, with a **Spearman correlation of +0.76** (n = 13, p < 0.005, 95% CI 0.41 to 0.94). Interestingly, the *exact pixel* correlates weakly (+0.32) but the surrounding ~3 km correlates strongly — which is exactly the point, because you drive to the dark cell, you don't stand on a single coordinate.
+
+What it doesn't prove: that coarse grid is computed from VIIRS data too, so this isn't an independent measurement yet. That takes readings from the ground (SQM).
 
 I also used the 2012–2024 imagery to project how light pollution is likely to grow **toward 2035**. The whole analysis is reproducible (the Jupyter notebooks are in this repo) and written up on the live [Data Science page](https://starmapba.com.ar/data-science).
 
@@ -71,13 +73,13 @@ There's a deeper write-up in [ARCHITECTURE.md](ARCHITECTURE.md), and the visual 
 | Layer | Tools |
 |---|---|
 | Framework | Next.js 16 (App Router, Turbopack), React 19, TypeScript |
-| Styling | Tailwind CSS v4 (OKLCH palette), Framer Motion, Space Grotesk + Geist |
+| Styling | Tailwind CSS v4 (OKLCH palette), Framer Motion, Geist |
 | Data | Prisma 7, Neon (serverless Postgres) |
 | Auth | Auth.js v5 (magic link), Resend |
 | Maps | Leaflet, Sentinel-2 cloudless (EOX), IGN province silhouette |
 | Astronomy / weather | astronomy-engine, Open-Meteo, NASA VIIRS (light pollution) |
 | Data science | Python, rasterio, geopandas, NumPy, pandas, Matplotlib |
-| Infra | Vercel, Upstash (rate limiting) |
+| Infra | Cloudflare Workers (OpenNext), including KV cache and rate limiting |
 
 ## Where I'd like to take it
 

@@ -1,8 +1,8 @@
 """
 Tendencia de contaminación lumínica en Buenos Aires (VIIRS 2012→2024) y
 proyección a 2035 por ajuste lineal por píxel. Genera:
-- números provinciales (cielo oscuro que se achica),
-- los 21 puntos: Bortle hoy vs proyectado 2035 (cuáles están en riesgo),
+- números provinciales (territorio oscuro que se achica),
+- los puntos: Bortle hoy vs proyectado 2035 (cuáles están en riesgo),
 - figuras dark para /data-science.
 
 Proyección de TENDENCIA, no pronóstico exacto. Caveat: 2012-2020 son VNL v2.1
@@ -11,7 +11,6 @@ incierta (depende de urbanización y transición a LED).
 """
 
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -22,6 +21,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
+
+from provincia import adentro_y_area, anillo_ba, pct_provincia
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -41,13 +42,14 @@ plt.rcParams.update({
 })
 
 YEARS = [2012, 2016, 2020, 2024]
-DARK = 0.5  # nW/cm²/sr — umbral de "cielo oscuro" (~Bortle 3 o mejor)
+DARK = 0.5  # nW/cm²/sr — por debajo, la celda casi no emite luz ("territorio oscuro")
 
 stack, bounds = [], None
 for y in YEARS:
     with rasterio.open(DATA / f"viirs_ba_{y}.tif") as ds:
         stack.append(ds.read(1).astype("float64"))
         bounds = ds.bounds
+        adentro, area = adentro_y_area(ds)  # la grilla es la misma los 4 años
 stack = np.array(stack)  # (4, H, W)
 H, W = stack.shape[1:]
 
@@ -56,25 +58,22 @@ x = np.array(YEARS, dtype="float64")
 xb = x - x.mean()
 Y = stack.reshape(4, -1)
 slope = (xb[:, None] * (Y - Y.mean(0))).sum(0) / (xb ** 2).sum()  # nW por año
-rad2024 = Y[-1]
-rad2035 = np.clip(rad2024 + slope * (2035 - 2024), 0, None)
-slope_img = slope.reshape(H, W)
-rad2035_img = rad2035.reshape(H, W)
+rad2035 = np.clip(Y[-1] + slope * (2035 - 2024), 0, None).reshape(H, W)
 
 
-def dark_pct(flat):
-    return 100.0 * (flat < DARK).mean()
+def dark_pct(img):
+    return pct_provincia(img < DARK, adentro, area)
 
 
 print("Año     px con luz(>0)   mediana(lit)   % BA oscuro")
 for i, y in enumerate(YEARS):
     lit = stack[i][stack[i] > 0]
-    print(f"{y}    {lit.size:>11,}      {np.median(lit):.2f}          {dark_pct(stack[i].ravel()):.1f}%")
+    print(f"{y}    {lit.size:>11,}      {np.median(lit):.2f}          {dark_pct(stack[i]):.1f}%")
 print(f"2035*   {'(proy.)':>11}      {'—':>4}          {dark_pct(rad2035):.1f}%")
-print(f"\nCielo oscuro: 2024 {dark_pct(rad2024):.1f}%  ->  2035 {dark_pct(rad2035):.1f}%  "
-      f"(pierde {dark_pct(rad2024) - dark_pct(rad2035):.1f} pts)")
+print(f"\nTerritorio oscuro: 2024 {dark_pct(stack[-1]):.1f}%  ->  2035 {dark_pct(rad2035):.1f}%  "
+      f"(pierde {dark_pct(stack[-1]) - dark_pct(rad2035):.1f} pts)")
 
-# ── Los 21 puntos: Bortle hoy vs proyectado 2035 ──
+# ── Los puntos: Bortle hoy vs proyectado 2035 ──
 pts = json.loads((HERE.parent / "data" / "seed-points.json").read_text("utf-8"))["puntos"]
 with rasterio.open(DATA / "viirs_ba_2024.tif") as ds:
     pxdeg = abs(ds.transform.a)
@@ -114,13 +113,13 @@ print(f"\nEscapadas oscuras que se MANTIENEN (Bortle ≤3 estable): {len(se_mant
 for n in se_mantienen:
     print(f"  ✓ {n}")
 
-# ── Figura 1: cielo oscuro a través del tiempo + proyección ──
-dark_series = [dark_pct(stack[i].ravel()) for i in range(4)]
+# ── Figura 1: territorio oscuro a través del tiempo + proyección ──
+dark_series = [dark_pct(stack[i]) for i in range(4)]
 fig, ax = plt.subplots(figsize=(7.5, 4.6))
 ax.plot(YEARS, dark_series, "o-", color=CYAN, lw=2, label="observado (VIIRS)")
 ax.plot([2024, 2035], [dark_series[-1], dark_pct(rad2035)], "o--", color=RED, lw=2, label="proyección 2035")
-ax.set(xlabel="año", ylabel="% de la Provincia con cielo oscuro",
-       title="El cielo oscuro de Buenos Aires se achica")
+ax.set(xlabel="año", ylabel="% de la Provincia con menos de 0.5 nW/cm²/sr",
+       title="El territorio oscuro de Buenos Aires se achica")
 ax.legend(facecolor=INK, edgecolor="#2a3040", labelcolor=FG)
 ax.grid(True, alpha=0.25)
 fig.tight_layout(); fig.savefig(OUT / "tendencia.png", dpi=130); plt.close(fig)
@@ -128,10 +127,7 @@ fig.tight_layout(); fig.savefig(OUT / "tendencia.png", dpi=130); plt.close(fig)
 # ── Figura 2: el mismo mapa en 2012 y 2024, para el slider antes/después ──
 # Ambas imágenes: mismas dimensiones, misma normalización log y mismo encuadre
 # (eje apagado, sin márgenes) → se superponen pixel a pixel en el slider web.
-ring = np.array(json.loads(
-    re.search(r"\[\[.*\]\]", (HERE.parent / "lib" / "ba-province.ts").read_text("utf-8"),
-              re.DOTALL).group(0)
-))  # [lng, lat] por vértice
+ring = np.array(anillo_ba())  # [lng, lat] por vértice
 norm = LogNorm(vmin=0.3, vmax=float(np.nanpercentile(stack[stack > 0], 99.7)))
 ext = [bounds.left, bounds.right, bounds.bottom, bounds.top]
 fw = 6.5
