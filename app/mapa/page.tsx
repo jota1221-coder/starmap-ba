@@ -22,7 +22,7 @@ export default async function MapaPage() {
           al <head> del documento: esto adelanta la descarga del overlay
           VIIRS (se pinta apenas carga el mapa, en vez de esperar al JS de
           Leaflet + al fetch de la imagen). */}
-      <link rel="preload" as="image" href="/mapa/viirs-overlay.webp" type="image/webp" />
+      <link rel="preload" as="image" href="/mapa/viirs-overlay-2.webp" type="image/webp" />
       {/* AuthStatus es Server Component (lee la sesión) — se resuelve acá y
           se pasa ya armado a MapPageClient, que sí necesita ser cliente
           para compartir estado entre el dropdown del header y el mapa. */}

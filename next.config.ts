@@ -49,7 +49,7 @@ const securityHeaders = [
 
 // Assets estáticos de los notebooks (overlay VIIRS, heatmaps, figuras).
 // `:path+` (uno o más segmentos) matchea SOLO archivos bajo esas carpetas
-// (`/mapa/viirs-overlay.webp`, `/data-science/*.png`), nunca las páginas
+// (`/mapa/viirs-overlay-2.webp`, `/data-science/*.png`), nunca las páginas
 // `/mapa` ni `/data-science` (no queremos cachear el HTML).
 // No usamos `immutable`: los filenames no están versionados y estas imágenes
 // se regeneran desde los notebooks; `stale-while-revalidate` sirve al toque y

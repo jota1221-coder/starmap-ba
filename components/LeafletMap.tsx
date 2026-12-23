@@ -283,7 +283,7 @@ export default function LeafletMap({
 
         {/* ── Overlay de contaminación lumínica (VIIRS 2024) ── */}
         {showOverlay && (
-          <ImageOverlay url="/mapa/viirs-overlay.webp" bounds={VIIRS_BOUNDS} opacity={0.7} />
+          <ImageOverlay url="/mapa/viirs-overlay-2.webp" bounds={VIIRS_BOUNDS} opacity={0.7} />
         )}
 
         {/* ── Máscara: oscurece todo fuera de BA Province ── */}
