@@ -1,13 +1,15 @@
 import Link from "next/link";
-import { auth, signOut } from "@/auth";
+import { auth } from "@/auth";
 import { getProfile } from "@/lib/points";
 import { reviewerName, isProfileComplete } from "@/lib/profile";
 import Avatar from "@/components/Avatar";
+import SignOutButton from "@/components/SignOutButton";
 
 /**
  * Estado de sesión para el header. Server Component:
  * lee la sesión y muestra "Entrar", o el nombre del perfil + "Salir".
  * Si el perfil está incompleto, invita a completarlo.
+ * En el celular no entra todo: queda solo el avatar y se sale desde /perfil.
  */
 export default async function AuthStatus() {
   const session = await auth();
@@ -16,7 +18,7 @@ export default async function AuthStatus() {
     return (
       <Link
         href="/login"
-        className="text-sm text-fg-muted transition-colors duration-200 hover:text-accent"
+        className="-my-3 py-3 text-sm text-fg-muted transition-colors duration-200 hover:text-accent"
       >
         Entrar
       </Link>
@@ -31,32 +33,27 @@ export default async function AuthStatus() {
         <Link
           href="/perfil"
           title="Tu perfil"
-          className="flex items-center gap-2 text-fg-muted transition-colors duration-200 hover:text-fg"
+          className="-my-3 flex items-center gap-2 py-3 text-fg-muted transition-colors duration-200 hover:text-fg max-sm:-mx-2 max-sm:px-2"
         >
           <Avatar name={reviewerName(profile)} size={26} />
-          <span className="max-w-[8rem] truncate">{reviewerName(profile)}</span>
+          <span className="max-w-[8rem] truncate max-sm:sr-only">
+            {reviewerName(profile)}
+          </span>
         </Link>
       ) : (
         <Link
           href="/perfil"
-          className="text-accent transition-colors duration-200 hover:text-accent-soft"
+          className="-my-3 py-3 text-accent transition-colors duration-200 hover:text-accent-soft"
         >
-          Completá tu perfil
+          <span className="sm:hidden">Perfil</span>
+          <span className="max-sm:hidden">Completá tu perfil</span>
         </Link>
       )}
-      <form
-        action={async () => {
-          "use server";
-          await signOut({ redirectTo: "/" });
-        }}
-      >
-        <button
-          type="submit"
-          className="text-fg-faint transition-colors duration-200 hover:text-night"
-        >
+      <div className="max-sm:hidden">
+        <SignOutButton className="-my-3 py-3 text-fg-faint transition-colors duration-200 hover:text-night">
           Salir
-        </button>
-      </form>
+        </SignOutButton>
+      </div>
     </div>
   );
 }

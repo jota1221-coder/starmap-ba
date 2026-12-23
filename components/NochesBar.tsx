@@ -68,7 +68,7 @@ export default function NochesBar({
   const lugarBtn = (p: MapPoint) => (
     <button
       onClick={() => onSelectPoint(p)}
-      className="font-semibold text-accent underline-offset-4 transition-colors duration-200 hover:text-accent-soft hover:underline"
+      className="-my-1.5 py-1.5 font-semibold text-accent underline-offset-4 transition-colors duration-200 hover:text-accent-soft hover:underline"
     >
       {p.nombre}
     </button>

@@ -18,7 +18,6 @@
 
   --font-sans: var(--font-geist-sans);
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
-  --font-display: var(--font-space-grotesk), var(--font-geist-sans);
 
   /* curva orgánica (ease-out exponencial) */
   --ease-organic: cubic-bezier(0.22, 1, 0.36, 1);

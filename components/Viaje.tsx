@@ -298,10 +298,7 @@ export default function ViajeProvider({ children }: { children: ReactNode }) {
                     exit={{ opacity: 0, transition: { duration: 0.2 } }}
                   >
                     {lugar && (
-                      <span
-                        className="mb-1 block text-xl font-semibold tracking-tight sm:text-2xl"
-                        style={{ fontFamily: "var(--font-display)" }}
-                      >
+                      <span className="mb-1 block text-xl font-semibold tracking-tight sm:text-2xl">
                         {lugar[0]}
                       </span>
                     )}

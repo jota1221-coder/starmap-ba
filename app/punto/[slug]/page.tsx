@@ -153,7 +153,7 @@ export default async function PuntoPage({
         <div className="mx-auto flex max-w-2xl items-center justify-between">
           <Link
             href="/mapa"
-            className="text-sm text-fg-muted transition-colors duration-200 hover:text-fg"
+            className="-my-3 py-3 text-sm text-fg-muted transition-colors duration-200 hover:text-fg"
           >
             ← Volver al mapa
           </Link>
@@ -371,7 +371,7 @@ export default async function PuntoPage({
             {hospedajes.length > 0 && (
               <div>
                 <SectionTitle>Hospedajes cercanos</SectionTitle>
-                <ul className="mt-3 space-y-1.5">
+                <ul className="mt-1.5">
                   {hospedajes.map((h) => (
                     <li
                       key={h.nombre}
@@ -381,7 +381,7 @@ export default async function PuntoPage({
                         href={h.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-fg transition-colors duration-200 hover:text-accent"
+                        className="py-1.5 text-fg transition-colors duration-200 hover:text-accent"
                       >
                         {h.nombre}
                       </a>

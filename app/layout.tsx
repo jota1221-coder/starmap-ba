@@ -1,11 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Space_Grotesk } from "next/font/google";
-
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-});
+import { Geist } from "next/font/google";
 import { SITE_URL, jsonLdScript } from "@/lib/site";
 import MotionProvider from "@/components/MotionProvider";
 import ViajeProvider from "@/components/Viaje";
@@ -60,7 +54,7 @@ export default function RootLayout({
   return (
     <html
       lang="es-AR"
-      className={`${geistSans.variable} ${spaceGrotesk.variable} h-full antialiased`}
+      className={`${geistSans.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-ink text-fg">
         <script

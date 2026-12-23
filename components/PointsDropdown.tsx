@@ -82,7 +82,7 @@ export default function PointsDropdown({
         onClick={() => setPinned((v) => !v)}
         aria-expanded={open}
         aria-haspopup="true"
-        className="flex items-center gap-1 text-xs text-fg-faint transition-colors duration-200 hover:text-fg"
+        className="-my-3 flex items-center gap-1 py-3 text-xs text-fg-faint transition-colors duration-200 hover:text-fg"
       >
         <span className="tnum text-fg-muted">{points.length}</span> puntos
         <svg
@@ -106,7 +106,7 @@ export default function PointsDropdown({
           <button
             onClick={() => setSortBy("bortle")}
             aria-pressed={sortBy === "bortle"}
-            className={`rounded-full px-2.5 py-1 font-medium transition-colors duration-200 ${
+            className={`rounded-full px-2.5 py-1.5 font-medium transition-colors duration-200 ${
               sortBy === "bortle"
                 ? "bg-accent text-ink"
                 : "text-fg-muted hover:text-fg"
@@ -117,7 +117,7 @@ export default function PointsDropdown({
           <button
             onClick={() => setSortBy("cercania")}
             aria-pressed={sortBy === "cercania"}
-            className={`rounded-full px-2.5 py-1 font-medium transition-colors duration-200 ${
+            className={`rounded-full px-2.5 py-1.5 font-medium transition-colors duration-200 ${
               sortBy === "cercania"
                 ? "bg-accent text-ink"
                 : "text-fg-muted hover:text-fg"

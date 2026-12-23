@@ -5,6 +5,7 @@ import { getProfile } from "@/lib/points";
 import { isProfileComplete } from "@/lib/profile";
 import Wordmark from "@/components/Wordmark";
 import ProfileForm from "@/components/ProfileForm";
+import SignOutButton from "@/components/SignOutButton";
 
 export const metadata = { title: "Tu perfil — StarMap BA" };
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export default async function PerfilPage() {
           <Wordmark className="text-sm" />
           <Link
             href="/mapa"
-            className="text-sm text-fg-muted transition-colors duration-200 hover:text-fg"
+            className="-my-3 py-3 text-sm text-fg-muted transition-colors duration-200 hover:text-fg"
           >
             Ir al mapa →
           </Link>
@@ -47,6 +48,12 @@ export default async function PerfilPage() {
 
         <div className="mt-8">
           <ProfileForm initial={profile} />
+        </div>
+
+        <div className="mt-10 border-t border-white/5 pt-6">
+          <SignOutButton className="-my-3 py-3 text-sm text-fg-muted transition-colors duration-200 hover:text-night">
+            Cerrar sesión
+          </SignOutButton>
         </div>
       </main>
     </div>

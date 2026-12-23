@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Map as LMap, PathOptions } from "leaflet";
-import { MapContainer, TileLayer, CircleMarker, Tooltip, GeoJSON, ImageOverlay } from "react-leaflet";
+import { MapContainer, TileLayer, CircleMarker, Tooltip, GeoJSON, ImageOverlay, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import type { MapPoint } from "@/lib/points";
 import { bortleColor, bortleLabel, scoreColor, BORTLE_LEGEND } from "@/lib/bortle";
@@ -87,6 +87,33 @@ type BaseLayer = "satelite" | "oscuro";
  * igual disparan el efecto, aunque el `point` en sí sea el mismo objeto. */
 export interface PendingSelection {
   point: MapPoint;
+}
+
+// Un toque elige el punto más cercano hasta esta distancia en px. El círculo
+// dibujado mide 20 px de lado a lado; un dedo necesita unos 44.
+const TOQUE_PX = 22;
+
+/** Escucha el toque en el mapa y no en cada círculo: si dos puntos están juntos,
+ * gana el más cercano al dedo y no el último que se dibujó. */
+function ElegirAlTocar({
+  points,
+  onSelect,
+}: {
+  points: MapPoint[];
+  onSelect: (p: MapPoint) => void;
+}) {
+  const map = useMapEvents({
+    click(e) {
+      const [cercano] = points
+        .map((point) => ({
+          point,
+          px: map.latLngToContainerPoint([point.lat, point.lng]).distanceTo(e.containerPoint),
+        }))
+        .sort((a, b) => a.px - b.px);
+      if (cercano && cercano.px <= TOQUE_PX) onSelect(cercano.point);
+    },
+  });
+  return null;
 }
 
 export default function LeafletMap({
@@ -208,8 +235,12 @@ export default function LeafletMap({
         maxBoundsViscosity={0.75}
         scrollWheelZoom
         zoomControl={false}
-        className="h-full w-full bg-ink"
+        className="h-full w-full"
+        /* Inline: el gris claro de leaflet.css le gana a una clase de Tailwind. */
+        style={{ background: "var(--color-ink)" }}
       >
+        <ElegirAlTocar points={points} onSelect={selectPoint} />
+
         {/* ── Capas base ── */}
         {base === "satelite" && (
           <>
@@ -278,7 +309,6 @@ export default function LeafletMap({
                 fillColor: score === undefined ? bortleColor(p.bortle) : scoreColor(score),
                 fillOpacity: 0.95,
               }}
-              eventHandlers={{ click: () => selectPoint(p) }}
             >
               <Tooltip direction="top" offset={[0, -6]}>
                 {p.nombre}
@@ -436,7 +466,7 @@ export default function LeafletMap({
         >
           <button
             onClick={closePanel}
-            className="absolute right-4 top-4 rounded-full p-1.5 text-fg-faint transition-colors duration-200 hover:bg-white/5 hover:text-fg"
+            className="absolute right-2 top-2 rounded-full p-3.5 text-fg-faint transition-colors duration-200 hover:bg-white/5 hover:text-fg"
             aria-label="Cerrar"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">

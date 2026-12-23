@@ -35,12 +35,12 @@ export default function Home() {
           (mapa, features, footer) cae debajo del fold. */}
       <section className="viaje-sale relative z-10 flex min-h-dvh flex-col">
         {/* Header */}
-        <header className="flex items-center justify-between px-5 py-5 sm:px-8">
+        <header className="flex items-center justify-between gap-3 px-5 py-5 sm:px-8">
           <Wordmark className="text-base" />
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-3 min-[360px]:gap-5">
             <Link
               href="/data-science"
-              className="text-sm text-fg-muted transition-colors duration-200 hover:text-accent"
+              className="-my-3 py-3 text-sm text-fg-muted transition-colors duration-200 hover:text-accent"
             >
               Data Science
             </Link>
@@ -53,14 +53,11 @@ export default function Home() {
         <main className="flex flex-1 flex-col items-start justify-end px-5 pb-20 sm:px-8 sm:pb-24 [@media(max-height:480px)]:pb-8">
           <h1
             className="animate-rise text-[clamp(2.2rem,min(11.2vw,15vh),4.5rem)] font-semibold leading-[0.95] tracking-tight text-balance [animation-delay:160ms] [text-shadow:0_0_26px_var(--color-ink)]"
-            style={{ fontFamily: "var(--font-display)" }}
           >
             Encontrá el cielo
             <br />
-            <span className="text-fg-muted">
-              más oscuro <br className="[@media(max-height:480px)]:hidden" />
-              cerca tuyo
-            </span>
+            más oscuro <br className="[@media(max-height:480px)]:hidden" />
+            cerca tuyo
           </h1>
 
           <p className="animate-rise mt-6 max-w-xl text-lg leading-relaxed text-fg-muted text-balance [animation-delay:280ms]">
@@ -110,10 +107,7 @@ export default function Home() {
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-accent">
               El mapa
             </p>
-            <h2
-              className="mt-3 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
+            <h2 className="mt-3 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
               Veintidós cielos,
               <br />
               rankeados
@@ -164,7 +158,7 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-      <footer className="viaje-sale relative z-10 border-t border-white/5 px-6 py-6 text-center text-xs text-fg-faint">
+      <footer className="viaje-sale relative z-10 border-t border-white/5 px-6 py-6 text-center text-xs leading-6 text-fg-faint [&_a]:inline-block">
         <p className="mb-3">
           <Link
             href="/data-science"

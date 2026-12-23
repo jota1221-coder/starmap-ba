@@ -12,7 +12,7 @@ export default function Wordmark({
   as?: "link" | "plain";
 }) {
   const content = (
-    <span className={`font-semibold tracking-tight ${className}`}>
+    <span className={`whitespace-nowrap font-semibold tracking-tight ${className}`}>
       StarMap <span className="text-accent">BA</span>
     </span>
   );
@@ -20,7 +20,7 @@ export default function Wordmark({
   return (
     <Link
       href="/"
-      className="transition-opacity duration-200 hover:opacity-80"
+      className="inline-block transition-opacity duration-200 hover:opacity-80"
     >
       {content}
     </Link>
