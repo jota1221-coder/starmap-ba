@@ -464,6 +464,9 @@ void main() {
  * Amplía el buffer chico de las nubes (la parte que se usó: `uTam`). Cada píxel
  * promedia un bloque de 4x4 del buffer, todos con el mismo peso: justo la grilla
  * del desfase, que se cancela. Son 9 lecturas porque la placa interpola de a dos.
+ *
+ * Va sin listas armadas en el lugar, como `vec2[3](a, b, c)`: las placas Mali, que
+ * están en muchísimos celulares, rechazan el efecto y se pierde el viaje entero.
  */
 export const FRAG_COMPONER = `${CABECERA}
 in vec2 vP;
@@ -471,15 +474,18 @@ out vec4 o;
 uniform sampler2D uCapa;
 uniform vec2 uTam;
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+
+// En cada eje, dónde van las tres lecturas y cuánto pesa cada una.
+vec3 lugares(float x) { float f = fract(x); return floor(x) + vec3(1. / (2. - f) - 1.5, .5, 1.5 + f / (1. + f)); }
+vec3 pesos(float x) { float f = fract(x); return vec3(2. - f, 1., 1. + f) * .25; }
+
+vec4 leer(float x, float y) { return texture(uCapa, min(vec2(x, y), uTam - .5) / vec2(textureSize(uCapa, 0))); }
+vec4 fila(vec3 x, float y, vec3 peso) { return leer(x.x, y) * peso.x + leer(x.y, y) * peso.y + leer(x.z, y) * peso.z; }
+
 void main() {
-  vec2 n = vec2(textureSize(uCapa, 0));
-  vec2 x = (vP * .5 + .5) * uTam;
-  vec2 i0 = floor(x) - 2., f = fract(x);
-  vec2 pos[3] = vec2[3](i0 + .5 + 1. / (2. - f), i0 + 2.5, i0 + 3.5 + f / (1. + f));
-  vec2 peso[3] = vec2[3]((2. - f) * .25, vec2(.25), (1. + f) * .25);
-  vec4 c = vec4(0);
-  for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++)
-    c += texture(uCapa, min(vec2(pos[i].x, pos[j].y), uTam - .5) / n) * peso[i].x * peso[j].y;
+  vec2 p = (vP * .5 + .5) * uTam;
+  vec3 x = lugares(p.x), y = lugares(p.y), px = pesos(p.x), py = pesos(p.y);
+  vec4 c = fila(x, y.x, px) * py.x + fila(x, y.y, px) * py.y + fila(x, y.z, px) * py.z;
   o = c + vec4(vec3((ign(gl_FragCoord.xy) - .5) / 255.) * c.a, 0.);
 }`;
 

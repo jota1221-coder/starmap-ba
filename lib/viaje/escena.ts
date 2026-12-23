@@ -136,7 +136,6 @@ export async function crearEscena(
 
   // ── Utilidades ────────────────────────────────────────────────────────
   async function programa(nombre: string, vert: string, frag: string): Promise<Programa> {
-    const desde = performance.now();
     const id = gl.createProgram();
     for (const [tipo, codigo] of [
       [gl.VERTEX_SHADER, vert],
@@ -162,11 +161,10 @@ export async function crearEscena(
         ...partes.map((s) => gl.getShaderInfoLog(s)),
         partes.every((s) => gl.getShaderParameter(s, gl.COMPILE_STATUS)) ? "no enlaza" : "no compila",
       ];
-      const error = `efecto ${nombre} NO ANDA: ${detalle.filter(Boolean).join(" / ")}`;
-      anotar(error.slice(0, 400));
+      const error = `efecto ${nombre}, no anda: ${detalle.filter(Boolean).join(" / ")}`;
+      anotar(error.slice(0, 300));
       throw new Error(error);
     }
-    anotar(`efecto ${nombre}: ${Math.round(performance.now() - desde)} ms`);
     const u: Programa["u"] = {};
     const n = gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS) as number;
     for (let i = 0; i < n; i++) {

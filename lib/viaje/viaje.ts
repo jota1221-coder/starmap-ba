@@ -81,7 +81,8 @@ const MS_MAXIMO = 20_000;
 const MS_MAXIMO_SALTO = 3_500;
 /** La primera vez se ve entero; las siguientes, apurado. */
 const VELOCIDAD_REPETIDO = 1.7;
-const CLAVE = "starmap:viaje";
+/** Se anota recién cuando se abren las nubes: un viaje cortado no cuenta como visto. */
+const CLAVE = "starmap:viaje-visto";
 
 const yaViajo = () => {
   try {
@@ -283,7 +284,6 @@ export async function crearViaje(
     clearTimeout(idSimple);
     estado = "fin";
     explicarEspera(null);
-    recordarViaje();
     anotar("fin");
     avisos.fin();
   }
@@ -363,6 +363,7 @@ export async function crearViaje(
         estado = "apertura";
         apertura = 0;
         explicarEspera(null);
+        recordarViaje();
         avisos.abrir();
       } else if (espera > ESPERA_CALLADA) explicarEspera("mapa");
     } else if (estado === "apertura" && apertura !== null) {
@@ -408,7 +409,7 @@ export async function crearViaje(
     return escena.preparar().catch((e) => {
       fallo = true;
       if (signal.aborted) return;
-      anotar(`falta una parte del viaje: ${e instanceof Error ? e.message : e}`.slice(0, 120));
+      anotar(`falta una parte del viaje: ${e instanceof Error ? e.message : e}`.slice(0, 60));
       console.warn("El viaje al mapa va sin nubes:", e);
     });
   };
