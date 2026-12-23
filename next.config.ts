@@ -8,7 +8,7 @@ import type { NextConfig } from "next";
  * mapa carga tiles de orígenes externos (EOX/Sentinel-2, Esri), Vercel
  * Analytics inyecta su script y Leaflet usa estilos inline: un CSP estricto
  * mal listado rompería el mapa. Queda como mejora posterior, testeada en el
- * navegador. HSTS ya lo agrega Vercel automáticamente.
+ * navegador.
  */
 // CSP completa en modo Report-Only: NO bloquea nada, solo reporta violaciones
 // a la consola del navegador. Es el paso previo a enforce (B3 de la auditoría):
@@ -32,6 +32,9 @@ const cspReportOnly = [
 ].join("; ");
 
 const securityHeaders = [
+  // HSTS: después de la primera visita, el navegador ya entra siempre por https.
+  // Son los dos años que ponía Vercel solo; Cloudflare no lo agrega.
+  { key: "Strict-Transport-Security", value: "max-age=63072000" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -66,6 +69,17 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         has: [{ type: "host", value: "www.starmapba.com.ar" }],
+        destination: "https://starmapba.com.ar/:path*",
+        permanent: true,
+      },
+      // De http a https: sin https el navegador no deja usar "Mi ubicación" ni la
+      // brújula. El host va para no sacar a nadie de localhost, que es http.
+      {
+        source: "/:path*",
+        has: [
+          { type: "host", value: "starmapba.com.ar" },
+          { type: "header", key: "x-forwarded-proto", value: "http" },
+        ],
         destination: "https://starmapba.com.ar/:path*",
         permanent: true,
       },
