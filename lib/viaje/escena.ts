@@ -135,7 +135,8 @@ export async function crearEscena(
   const grupos: Puntos[] = [];
 
   // ── Utilidades ────────────────────────────────────────────────────────
-  async function programa(vert: string, frag: string): Promise<Programa> {
+  async function programa(nombre: string, vert: string, frag: string): Promise<Programa> {
+    const desde = performance.now();
     const id = gl.createProgram();
     for (const [tipo, codigo] of [
       [gl.VERTEX_SHADER, vert],
@@ -155,9 +156,17 @@ export async function crearEscena(
       }
     }
     if (!gl.getProgramParameter(id, gl.LINK_STATUS)) {
-      const detalle = (gl.getAttachedShaders(id) ?? []).map((s) => gl.getShaderInfoLog(s)).join("\n");
-      throw new Error(`Shader: ${gl.getProgramInfoLog(id) ?? ""}\n${detalle}`);
+      const partes = gl.getAttachedShaders(id) ?? [];
+      const detalle = [
+        gl.isContextLost() ? "se perdió la placa" : gl.getProgramInfoLog(id),
+        ...partes.map((s) => gl.getShaderInfoLog(s)),
+        partes.every((s) => gl.getShaderParameter(s, gl.COMPILE_STATUS)) ? "no enlaza" : "no compila",
+      ];
+      const error = `efecto ${nombre} NO ANDA: ${detalle.filter(Boolean).join(" / ")}`;
+      anotar(error.slice(0, 400));
+      throw new Error(error);
     }
+    anotar(`efecto ${nombre}: ${Math.round(performance.now() - desde)} ms`);
     const u: Programa["u"] = {};
     const n = gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS) as number;
     for (let i = 0; i < n; i++) {
@@ -180,8 +189,10 @@ export async function crearEscena(
     return turno;
   }
   /** Si la placa sabe compilar aparte, van todos a la vez; si no, de a uno. */
-  const compilar = (frag: string) =>
-    paralelo ? programa(VERT_PANTALLA, frag) : enFila(() => programa(VERT_PANTALLA, frag));
+  const compilar = (nombre: string, frag: string) =>
+    paralelo
+      ? programa(nombre, VERT_PANTALLA, frag)
+      : enFila(() => programa(nombre, VERT_PANTALLA, frag));
 
   async function imagen(archivo: string): Promise<ImageBitmap> {
     const carpeta = liviana && archivo !== "cielo-360.webp" ? "celular/" : "";
@@ -302,8 +313,8 @@ export async function crearEscena(
 
   // ── Primera parte: lo que se ve en el inicio ──────────────────────────
   const [pGalaxia, pPuntos, imgGalaxia] = await Promise.all([
-    programa(VERT_PANTALLA, FRAG_GALAXIA),
-    programa(VERT_PUNTOS, FRAG_PUNTOS),
+    programa("galaxia", VERT_PANTALLA, FRAG_GALAXIA),
+    programa("puntos", VERT_PUNTOS, FRAG_PUNTOS),
     imagen("galaxia.webp"),
   ]);
   const vacio = gl.createVertexArray();
@@ -328,7 +339,7 @@ export async function crearEscena(
 
   /** Cubo de ruido, rebanada por rebanada y repartido en varios cuadros. */
   async function crearRuido(): Promise<WebGLTexture> {
-    const p = await compilar(FRAG_RUIDO);
+    const p = await compilar("ruido", FRAG_RUIDO);
     const tex = gl.createTexture();
     texturas.push(tex);
     gl.bindTexture(gl.TEXTURE_3D, tex);
@@ -378,10 +389,10 @@ export async function crearEscena(
     const [tex, ruido, pSistema, pTierra, pNubes, pComponer] = await Promise.all([
       cargarImagenes(),
       crearRuido(),
-      compilar(FRAG_SISTEMA),
-      compilar(FRAG_TIERRA),
-      compilar(FRAG_NUBES),
-      compilar(FRAG_COMPONER),
+      compilar("sistema", FRAG_SISTEMA),
+      compilar("tierra", FRAG_TIERRA),
+      compilar("nubes", FRAG_NUBES),
+      compilar("componer", FRAG_COMPONER),
     ]);
     anotar("efectos listos");
     resto = { tex, ruido, pSistema, pTierra, pNubes, pComponer, estrellas: estrellasDelCielo() };

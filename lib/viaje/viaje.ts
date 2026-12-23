@@ -388,9 +388,9 @@ export async function crearViaje(
   window.addEventListener("scroll", () => estado === "inicio" && despertar(), pasivo);
   canvas.addEventListener(
     "webglcontextlost",
-    () => {
+    (e) => {
       roto = true;
-      anotar("se perdió la placa");
+      anotar(`se perdió la placa ${(e as WebGLContextEvent).statusMessage}`);
       canvas.style.opacity = "0"; // abajo está la imagen fija
       if (estado === "inicio") dormir();
       else cortar("se perdió la placa");
@@ -407,7 +407,9 @@ export async function crearViaje(
     fallo = false;
     return escena.preparar().catch((e) => {
       fallo = true;
-      if (!signal.aborted) console.warn("El viaje al mapa va sin nubes:", e);
+      if (signal.aborted) return;
+      anotar(`falta una parte del viaje: ${e instanceof Error ? e.message : e}`.slice(0, 120));
+      console.warn("El viaje al mapa va sin nubes:", e);
     });
   };
 
