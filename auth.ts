@@ -1,10 +1,13 @@
+import { headers } from "next/headers";
 import NextAuth from "next-auth";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import type { EmailConfig } from "next-auth/providers/email";
 import { prisma } from "@/lib/prisma";
 import { env } from "@/lib/env";
+import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 
 const FROM = process.env.EMAIL_FROM ?? "StarMap BA <onboarding@resend.dev>";
+const ENLACE_MIN = 30; // cuánto dura el enlace de ingreso
 
 /**
  * Provider de magic link.
@@ -17,7 +20,7 @@ const magicLink: EmailConfig = {
   type: "email",
   name: "Email",
   from: FROM,
-  maxAge: 30 * 60, // el link vence en 30 min
+  maxAge: ENLACE_MIN * 60,
   options: {},
   async sendVerificationRequest({ identifier, url }) {
     const apiKey = process.env.RESEND_API_KEY;
@@ -72,6 +75,22 @@ const magicLink: EmailConfig = {
   },
 };
 
+/**
+ * Hasta 3 enlaces por mail cada 15 minutos, para que nadie use el formulario para
+ * llenarle la casilla a otro. No hace falta un contador: cada pedido ya deja una fila
+ * que vence a los 30 minutos, así que las que todavía tienen más de 15 por delante
+ * se pidieron en los últimos 15.
+ */
+async function pidioDemasiados(identifier: string): Promise<boolean> {
+  const recientes = await prisma.verificationToken.count({
+    where: {
+      identifier,
+      expires: { gt: new Date(Date.now() + (ENLACE_MIN - 15) * 60_000) },
+    },
+  });
+  return recientes >= 3;
+}
+
 // Config perezosa (se arma en cada request, no al importar el módulo): en
 // Cloudflare los secretos llegan recién en runtime, y `next build` importa
 // este archivo para recolectar las rutas. Así el fail-fast de AUTH_SECRET
@@ -83,10 +102,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => ({
   providers: [magicLink],
   pages: { signIn: "/login", verifyRequest: "/login/revisa" },
   callbacks: {
-    // Con sesiones en DB, exponemos el id del usuario en la sesión.
+    // El límite va acá y no en la página de login: este paso corre siempre que está
+    // por salir un mail, también si alguien le pega directo a /api/auth/signin/email.
+    // Al tocar el enlace corre otra vez, sin `verificationRequest`.
+    async signIn({ user, email }) {
+      if (!email?.verificationRequest) return true;
+      const { ok } = await checkRateLimit("login", clientIp(await headers()));
+      if (!ok || (await pidioDemasiados(user.email ?? ""))) return "/login?error=rate";
+      return true;
+    },
+    // Solo el id. Lo que salga de acá también lo devuelve /api/auth/session, y la sesión
+    // completa trae el `sessionToken`: con él a la vista, la cookie httpOnly no protege nada.
     session({ session, user }) {
-      if (session.user) session.user.id = user.id;
-      return session;
+      return { expires: session.expires, user: { id: user.id } };
     },
   },
 }));

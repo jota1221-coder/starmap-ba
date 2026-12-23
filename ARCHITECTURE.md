@@ -2,6 +2,8 @@
 
 > Diseño de sistema production-ready, pensado para escalar **cuando haga falta**, no antes.
 > Documento vivo — versión 1 (mayo 2026).
+>
+> **Diciembre de 2026:** el sitio corre en Cloudflare Workers (OpenNext) en vez de Vercel, y el límite de pedidos usa el contador de Cloudflare en vez de Redis. Los diagramas de abajo son los del diseño original.
 
 ---
 
@@ -186,7 +188,7 @@ Latencia dominada por (a) la query a Neon y (b) el fetch a Open-Meteo (cacheado)
 
 **Paginación**: cursor-based (`?cursor=&limit=`) desde el día 1 en listados de reviews — offset no escala.
 
-**Rate limiting**: por IP en lecturas costosas; por usuario en escrituras. Hoy in-memory (single region); a Redis cuando haya multi-instancia real (§7, §9).
+**Rate limiting** (`lib/rate-limit.ts`): por IP en lecturas costosas y pedidos de ingreso; por usuario en escrituras. Usa el contador de Cloudflare. Además, hasta 3 mails de ingreso por casilla cada 15 minutos (`auth.ts`).
 
 ---
 
@@ -304,7 +306,7 @@ enum ModerationStatus { PENDING APPROVED REJECTED }
 | **L1 — Next Data Cache** | respuestas de `fetch` (Open-Meteo) | 30 min | Vercel (persistente cross-invocación) |
 | **L2 — App memo** | parse de clima en hot path | request/instancia | in-memory (oportunista) |
 | **L3 — DB** | datos persistentes | — | Neon |
-| **(futuro) Redis** | rate-limit, sesiones calientes, agregados | variable | Upstash |
+| **(futuro) Redis** | sesiones calientes, agregados | variable | a definir |
 
 ### Reglas
 - **Puntos** (`/api/points`, `/mapa`): cambian rarísimo → ISR/`s-maxage` largo (1h) + `revalidateTag('points')` al editar.
@@ -345,7 +347,7 @@ Honestidad de ingeniería: enumerar los **cuellos de botella en orden** y el dis
 | # | Cuello de botella | Síntoma | Disparador | Fix |
 |---|---|---|---|---|
 | 1 | Caché in-memory en serverless | hit-rate bajo, muchas llamadas a Open-Meteo | ya | **Next Data Cache** (se hace ahora) |
-| 2 | Rate-limit in-memory | no funciona multi-instancia | UGC en producción | Upstash Redis |
+| 2 | Rate-limit in-memory | no funciona multi-instancia | UGC en producción | hecho: contador de Cloudflare |
 | 3 | Conexiones a Neon | "too many connections" | tráfico alto | ya mitigado (pooler); subir plan |
 | 4 | Listar reviews con offset | lento con muchas filas | >10k reviews | ya diseñado cursor-based |
 | 5 | Fotos servidas sin optimizar | ancho de banda | UGC con fotos | Vercel Blob + `next/image` |
@@ -355,7 +357,7 @@ Honestidad de ingeniería: enumerar los **cuellos de botella en orden** y el dis
 ### Roadmap por fases (con disparadores, no fechas)
 
 - **Fase A — Validar (ahora):** MVP en producción, feedback real. *Cero infra nueva.*
-- **Fase B — Comunidad (si hay tracción):** Auth + reviews + fotos. Suma Upstash + Blob. Aplica el schema de §5.
+- **Fase B — Comunidad (si hay tracción):** Auth + reviews + fotos. Suma Blob. Aplica el schema de §5.
 - **Fase C — Retención:** alertas por email (cron + Resend), "mejores noches" precomputado, calendario de eventos.
 - **Fase D — Escala (si el nicho explota o se expande a todo el país):** Redis para agregados, read replicas en Neon, posible separación de la API.
 

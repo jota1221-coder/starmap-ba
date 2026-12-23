@@ -1,8 +1,5 @@
-import { redirect } from "next/navigation";
-import { headers } from "next/headers";
 import { signIn } from "@/auth";
 import Wordmark from "@/components/Wordmark";
-import { checkRateLimit, clientIp } from "@/lib/rate-limit";
 
 export const metadata = { title: "Entrar" };
 
@@ -15,9 +12,6 @@ export default async function LoginPage({
 
   async function sendMagicLink(formData: FormData) {
     "use server";
-    const ip = clientIp(await headers());
-    const { ok } = await checkRateLimit("login", ip);
-    if (!ok) redirect("/login?error=rate");
     await signIn("email", formData);
   }
 

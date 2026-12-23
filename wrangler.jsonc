@@ -20,5 +20,12 @@
     "AUTH_TRUST_HOST": "true"
   },
   "images": { "binding": "IMAGES" },
+  // Contadores de lib/rate-limit.ts. El namespace_id es un número a elección, distinto
+  // de los otros de la cuenta; period solo acepta 10 o 60 segundos.
+  "ratelimits": [
+    { "name": "RATE_LIMIT_CONDITIONS", "namespace_id": "22101", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RATE_LIMIT_REVIEW", "namespace_id": "22102", "simple": { "limit": 5, "period": 60 } },
+    { "name": "RATE_LIMIT_LOGIN", "namespace_id": "22103", "simple": { "limit": 5, "period": 60 } }
+  ],
   "observability": { "enabled": true }
 }

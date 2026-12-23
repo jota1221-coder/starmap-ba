@@ -1,5 +1,7 @@
 # Deploy de StarMap BA
 
+> **Desde el 18/12/2026 el sitio corre en Cloudflare Workers:** cada push a `main` lo publica solo (Workers Builds). Lo que sigue es la guía del deploy anterior, en Vercel.
+
 Guía para publicar el proyecto en Vercel (free tier).
 
 ## Pre-requisitos

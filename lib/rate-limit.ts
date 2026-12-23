@@ -1,60 +1,41 @@
 /**
- * Rate limiting con Upstash (serverless, sin infra propia).
- * Degradación elegante: si no hay credenciales de Upstash configuradas,
- * NO limita (devuelve ok) — así dev y los entornos sin Upstash no se rompen.
- * En producción, agregando UPSTASH_REDIS_REST_URL/TOKEN se activa solo.
+ * Límite de pedidos con el contador propio de Cloudflare (`ratelimits` en
+ * wrangler.jsonc): sin servicio externo ni secretos. Es aproximado y cuenta por
+ * ubicación de Cloudflare; alcanza para frenar abusos. La ventana más larga que
+ * permite es 1 minuto: el tope de mails de ingreso cada 15 está en auth.ts.
+ *
+ * Si no hay contador o falla, deja pasar: preferimos eso a trabar a alguien.
  */
-import { Ratelimit } from "@upstash/ratelimit";
-import { Redis } from "@upstash/redis";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 
-const hasUpstash =
-  !!process.env.UPSTASH_REDIS_REST_URL &&
-  !!process.env.UPSTASH_REDIS_REST_TOKEN;
-
-const redis = hasUpstash ? Redis.fromEnv() : null;
-
-type Window = `${number} ${"s" | "m" | "h" | "d"}`;
-
-function make(tokens: number, window: Window): Ratelimit | null {
-  if (!redis) return null;
-  return new Ratelimit({
-    redis,
-    limiter: Ratelimit.slidingWindow(tokens, window),
-    prefix: "starmap",
-    analytics: false,
-  });
-}
-
-// Límites por tipo de acción. Conservadores; ajustables.
-const limiters = {
-  conditions: make(30, "1 m"), // protege la cuota de Open-Meteo
-  review: make(5, "10 m"), // anti-spam de reseñas (por usuario)
-  login: make(5, "15 m"), // anti email-bombing (por IP)
+const BINDINGS = {
+  conditions: "RATE_LIMIT_CONDITIONS", // protege la cuota de Open-Meteo (por IP)
+  review: "RATE_LIMIT_REVIEW", // anti-spam de reseñas (por usuario)
+  login: "RATE_LIMIT_LOGIN", // pedidos del mail de ingreso (por IP)
 } as const;
 
-export type RateLimitKind = keyof typeof limiters;
+export type RateLimitKind = keyof typeof BINDINGS;
 
-/**
- * Devuelve { ok } según el límite. Si Upstash no está configurado, ok=true.
- * `identifier`: IP para acciones anónimas, userId para acciones autenticadas.
- */
+/** `identifier`: IP para acciones anónimas, userId para acciones con sesión. */
 export async function checkRateLimit(
   kind: RateLimitKind,
-  identifier: string,
+  identifier: string | null,
 ): Promise<{ ok: boolean }> {
-  const limiter = limiters[kind];
-  if (!limiter) return { ok: true };
+  if (!identifier) return { ok: true };
   try {
-    const { success } = await limiter.limit(identifier);
+    const limiter = getCloudflareContext().env[BINDINGS[kind]];
+    if (!limiter) return { ok: true };
+    const { success } = await limiter.limit({ key: identifier });
     return { ok: success };
   } catch {
-    // Si Upstash falla, no bloqueamos al usuario (fail-open).
     return { ok: true };
   }
 }
 
-/** Extrae la IP del cliente desde los headers (Vercel pone x-forwarded-for). */
-export function clientIp(headers: Headers): string {
-  const xff = headers.get("x-forwarded-for");
-  return xff?.split(",")[0]?.trim() || headers.get("x-real-ip") || "unknown";
+/**
+ * IP real del visitante. `cf-connecting-ip` la escribe Cloudflare y no se puede
+ * inventar; el primer valor de `x-forwarded-for`, que se usaba antes, sí.
+ */
+export function clientIp(headers: Headers): string | null {
+  return headers.get("cf-connecting-ip");
 }
